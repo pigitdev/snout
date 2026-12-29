@@ -17,7 +17,8 @@ use super::{Limits, RunHandle, RunHost, RunStart, Status, start};
 use crate::GitWorktrees;
 use crate::harness::AgentHarness;
 use crate::workspaces::{
-    Attempt, Completed, History, HostRecord, Keep, Landed, Line, LineStart, Workspace, Workspaces,
+    Attempt, Batches, Completed, Frozen, History, HostRecord, Keep, Landed, Line, LineStart,
+    Published, Revision, Staged, Workspace, Workspaces,
 };
 
 fn git(dir: &Path, args: &[&str]) -> Result<String> {
@@ -373,6 +374,7 @@ struct CutOff {
     armed: std::sync::atomic::AtomicBool,
     calls: AtomicUsize,
     cut: Mutex<Option<oneshot::Sender<()>>>,
+    store: Option<Store>,
 }
 
 impl CutOff {
@@ -395,6 +397,9 @@ impl CutOff {
 }
 
 impl Workspaces for CutOff {
+    fn batches(&self) -> Option<&dyn Batches> {
+        self.store.as_ref().map(|store| store as &dyn Batches)
+    }
     fn begin<'a>(&'a self, start: &'a LineStart) -> BoxFuture<'a, Result<Line>> {
         Box::pin(self.call(self.git.begin(start)))
     }
@@ -504,6 +509,7 @@ async fn cut_off_at(at: usize, after: bool) -> (usize, Vec<String>) {
         armed: std::sync::atomic::AtomicBool::new(false),
         calls: AtomicUsize::new(0),
         cut: Mutex::new(Some(cut)),
+        store: None,
     });
     let (handle, mut driver, mut heard) = repo.start(spaces.clone(), harness.clone()).await;
     spaces.armed.store(true, Ordering::SeqCst);
@@ -555,4 +561,126 @@ async fn a_run_cut_off_at_any_step_carries_on_and_lands_once() {
             );
         }
     }
+}
+
+/// Commits of a line kept in a repository of their own, which the person's
+/// checkout knows nothing of. Nothing lands there.
+struct Store {
+    repo: PathBuf,
+    slots: PathBuf,
+}
+
+impl Batches for Store {
+    fn revision<'a>(
+        &'a self,
+        _: &'a Line,
+        commit: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<Revision>> {
+        Box::pin(async move {
+            let name = commit.unwrap_or("HEAD");
+            let names = git(&self.repo, &["log", "-1", "--format=%H %T", name])?;
+            let (commit, tree) = names.split_once(' ').context("A commit has a tree")?;
+            Ok(Revision {
+                commit: commit.to_owned(),
+                tree: tree.to_owned(),
+                parent: None,
+                files: Vec::new(),
+            })
+        })
+    }
+
+    fn evaluator<'a>(
+        &'a self,
+        _: &'a Line,
+        slot: usize,
+        commit: &'a str,
+    ) -> BoxFuture<'a, Result<Workspace>> {
+        Box::pin(async move {
+            let folder = self.slots.join(slot.to_string());
+            let at = folder.to_str().context("A path is UTF-8")?;
+            git(&self.repo, &["worktree", "add", "--detach", at, commit])?;
+            Ok(Workspace {
+                root: folder.clone(),
+                folder,
+            })
+        })
+    }
+
+    fn checked_landing<'a>(&'a self, _: &'a Line, _: &'a str) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { bail!("Nothing lands here") })
+    }
+
+    fn stage<'a>(&'a self, _: &'a Line, _: u64, _: &'a [Frozen]) -> BoxFuture<'a, Result<Staged>> {
+        Box::pin(async { bail!("Nothing lands here") })
+    }
+
+    fn checked<'a>(
+        &'a self,
+        _: &'a Line,
+        _: u64,
+        _: &'a crate::Receipt,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { bail!("Nothing lands here") })
+    }
+
+    fn publish<'a>(
+        &'a self,
+        _: &'a Line,
+        _: u64,
+        _: &'a [crate::Receipt],
+    ) -> BoxFuture<'a, Result<Option<Vec<Published>>>> {
+        Box::pin(async { bail!("Nothing lands here") })
+    }
+}
+
+#[tokio::test]
+async fn commits_that_the_persons_checkout_does_not_have_get_their_evals_run() {
+    let repo = Repo::new();
+    let kept = Repo::new();
+    std::fs::write(kept.workspace.join("only"), "in the store\n").expect("a file");
+    git(&kept.workspace, &["add", "only"]).expect("git");
+    git(&kept.workspace, &["commit", "--quiet", "-m", "Kept apart"]).expect("git");
+    let slots = kept.folders.clone();
+    let spaces = Arc::new(CutOff {
+        git: GitWorktrees::new(Some(repo.folders.clone())),
+        at: usize::MAX,
+        after: false,
+        armed: std::sync::atomic::AtomicBool::new(false),
+        calls: AtomicUsize::new(0),
+        cut: Mutex::new(None),
+        store: Some(Store {
+            repo: kept.workspace.clone(),
+            slots: slots.clone(),
+        }),
+    });
+    let (handle, driver, _heard) = repo.start(spaces, Arc::new(Scripted::default())).await;
+    let tip = handle.revision(None).await.expect("the store's tip");
+    assert!(
+        git(&repo.workspace, &["cat-file", "-e", &tip.commit]).is_err(),
+        "the person's checkout doesn't have the commit"
+    );
+    let suite = task("Check it", &["check"]).eval;
+    let round = handle.check_round("one", &tip.commit, suite.clone()).await;
+    let round = round.expect("the round ends");
+    assert_eq!(round.result, Some(crate::run::RoundResult::Passed));
+    let ran = std::fs::read_dir(&slots).expect("a slot").count();
+    assert_eq!(ran, 1, "the store made the folder it ran in");
+
+    // The commit is still held to the tree the job names.
+    let service = handle.inner.service(true).expect("a service");
+    let job = crate::evals::EvalJob {
+        commit: tip.commit,
+        tree: "0".repeat(40),
+        commands: suite.commands,
+        reading: Vec::new(),
+        environment: None,
+        needs_build: false,
+    };
+    let refused = service.submit(job).await.expect_err("another tree");
+    assert_eq!(
+        refused.to_string(),
+        "The eval's commit and tree don't match"
+    );
+    drop(service);
+    finish(handle, driver).await;
 }

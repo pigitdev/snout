@@ -13,7 +13,7 @@ use futures::future::{BoxFuture, select_all};
 use tokio::sync::{Mutex as AsyncMutex, oneshot, watch};
 use tokio::time::Instant;
 
-use super::checkout::{checkout, git_folder, own_file, tracked, verify};
+use super::checkout::{checkout, full_id, git_folder, own_file, tracked, verify};
 use super::process::{self, End};
 use super::receipts::Receipts;
 use super::{
@@ -39,6 +39,24 @@ pub(crate) struct Slots {
     pub line: crate::Line,
     pub workspaces: Arc<dyn crate::Workspaces>,
     pub checker: Arc<dyn crate::Checker>,
+}
+
+impl Slots {
+    /// Ask the workspaces for the commit: a line's commits can be in a store
+    /// of theirs, where the person's checkout has none of them.
+    async fn verify(&self, job: &EvalJob) -> Result<()> {
+        let found = self
+            .workspaces
+            .batches()
+            .context("No evaluator slots")?
+            .revision(&self.line, Some(&job.commit))
+            .await?;
+        ensure!(
+            found.commit == job.commit && found.tree == job.tree,
+            "The eval's commit and tree don't match"
+        );
+        Ok(())
+    }
 }
 
 /// What runs a job's commands.
@@ -232,7 +250,11 @@ impl Evals for LocalEvals {
             {
                 bail!("This service has no place to run {}", command.named());
             }
-            verify(&self.runner.repo, &job).await?;
+            full_id(&job)?;
+            match &self.runner.host {
+                Host::Run(slots) => slots.verify(&job).await?,
+                Host::Shell | Host::Checker { .. } => verify(&self.runner.repo, &job).await?,
+            }
             let last = self
                 .last
                 .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))

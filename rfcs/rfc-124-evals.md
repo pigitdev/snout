@@ -122,7 +122,9 @@ locations the host can read. A cancellation has no receipt. A host can
 use `conformance::same_eval` to check concurrent submissions.
 
 With no service, the run gives the local queue the host's
-`Checker::settings`. It leases a slot first. Only then does it call
+`Checker::settings`. It asks `Batches::revision` whether a job's commit has
+the tree the job names, so a host may keep a line's commits outside the
+person's checkout. It leases a slot first. Only then does it call
 `Batches::evaluator` to install the pinned commit there. The checker gets
 the remaining time in `within` and stops its command on expiry.
 

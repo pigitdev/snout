@@ -13,13 +13,18 @@ use anyhow::{Context as _, Result, ensure};
 use super::EvalJob;
 use crate::git::git;
 
-/// Check the object itself, before looking for a receipt. A tag, a branch
-/// or a replacement object mustn't stand in for the commit named.
-pub(super) async fn verify(repo: &Path, job: &EvalJob) -> Result<()> {
+/// A tag, a branch or a short name mustn't stand in for the commit named.
+pub(super) fn full_id(job: &EvalJob) -> Result<()> {
     ensure!(
         matches!(job.commit.len(), 40 | 64) && job.commit.bytes().all(|b| b.is_ascii_hexdigit()),
         "An eval needs the full commit id"
     );
+    Ok(())
+}
+
+/// Check the object itself, before looking for a receipt. A replacement
+/// object mustn't stand in for it.
+pub(super) async fn verify(repo: &Path, job: &EvalJob) -> Result<()> {
     let names = git(
         repo,
         &[
