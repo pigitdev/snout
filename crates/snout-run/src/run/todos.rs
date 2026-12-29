@@ -14,8 +14,8 @@ use super::{
 };
 
 /// The same path can change again between two stops. Some harnesses
-/// report the files a tool wrote. For others compare the files named
-/// by the workspace in the try's own folder.
+/// report the files a tool wrote. For others compare the files the
+/// workspaces answer names.
 #[derive(PartialEq, Eq)]
 pub(super) struct Progress {
     items: u64,
@@ -278,39 +278,26 @@ impl TaskEvents {
     }
 
     pub(super) async fn check_list(&self) -> Option<Stopping> {
-        let mut paths = match self
+        let mut changed = match self
             .inner
             .host
             .workspaces
-            .changed(&self.inner.line, self.attempt)
+            .changed_files(&self.inner.line, self.attempt, &self.folder)
             .await
         {
-            Ok(paths) => paths,
+            Ok(changed) => changed,
             Err(error) => {
                 self.keep(Err(error));
                 Vec::new()
             }
         };
-        paths.sort();
-        let root = self.folder.canonicalize().ok();
-        let files = paths
+        changed.sort_by(|one, other| one.path.cmp(&other.path));
+        let files = changed
             .into_iter()
-            .map(|path| {
-                let metadata = root.as_ref().and_then(|root| {
-                    if !path
-                        .components()
-                        .all(|c| matches!(c, std::path::Component::Normal(_)))
-                    {
-                        return None;
-                    }
-                    let file = root.join(&path);
-                    if !file.parent()?.canonicalize().ok()?.starts_with(root) {
-                        return None;
-                    }
-                    file.symlink_metadata().ok()
-                });
+            .map(|changed| {
+                let metadata = changed.file.and_then(|file| file.symlink_metadata().ok());
                 File {
-                    path,
+                    path: changed.path,
                     size: metadata.as_ref().map(|m| m.len()),
                     modified: metadata.and_then(|m| m.modified().ok()),
                 }

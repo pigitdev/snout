@@ -75,6 +75,9 @@ pub struct MemoryWorkspaces {
     journal: bool,
     #[cfg(test)]
     pub(crate) saved: Vec<(crate::Working, String)>,
+    /// Files beside the try's folder that every try has changed.
+    #[cfg(test)]
+    pub(crate) beside: Vec<crate::ChangedFile>,
 }
 
 #[derive(Default)]
@@ -134,6 +137,8 @@ impl MemoryWorkspaces {
             journal: false,
             #[cfg(test)]
             saved: Vec::new(),
+            #[cfg(test)]
+            beside: Vec::new(),
         }
     }
 
@@ -534,6 +539,22 @@ impl Workspaces for MemoryWorkspaces {
             Ok(diff(&tried.start, &read(&tried.folder)?)
                 .into_keys()
                 .map(PathBuf::from)
+                .collect())
+        })
+    }
+
+    #[cfg(test)]
+    fn changed_files<'a>(
+        &'a self,
+        line: &'a Line,
+        attempt: Attempt,
+        root: &'a Path,
+    ) -> BoxFuture<'a, Result<Vec<crate::ChangedFile>>> {
+        Box::pin(async move {
+            let own = self.changed(line, attempt).await?.into_iter();
+            Ok(own
+                .map(|path| crate::ChangedFile::within(root, &path.clone(), path))
+                .chain(self.beside.iter().cloned())
                 .collect())
         })
     }
