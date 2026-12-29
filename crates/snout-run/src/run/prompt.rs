@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use super::book::{Note, TaskBook};
-use super::records::TaskId;
+use super::records::{EvalCommand, TaskId};
 
 /// What the threads of a run's agents are saved as.
 pub(crate) const ROLE: &str = "run-agent";
@@ -138,7 +138,7 @@ pub(super) fn in_full(id: TaskId, task: &TaskBook) -> String {
     if !eval.commands.is_empty() || !eval.reading.is_empty() {
         text.push_str("\nHow it is judged:\n");
         for command in &eval.commands {
-            let _ = writeln!(text, "- `{command}` must pass.");
+            let _ = writeln!(text, "- {} must pass.", command.named());
         }
         for statement in &eval.reading {
             let _ = writeln!(text, "- A reader checks that {}", statement.trim());
@@ -149,14 +149,15 @@ pub(super) fn in_full(id: TaskId, task: &TaskBook) -> String {
 
 /// What an agent hears when an eval command failed: how it ended, the end of
 /// its output, and where all of it is.
-fn eval_failed(command: &str, ending: &str, log: &Path) -> String {
+fn eval_failed(command: &EvalCommand, ending: &str, log: &Path) -> String {
     let output = std::fs::read_to_string(log).unwrap_or_default();
     let lines: Vec<&str> = output.lines().collect();
     let tail = lines[lines.len().saturating_sub(TAIL)..].join("\n");
     format!(
-        "`{command}` failed on your work: it ended with {ending}. The last lines of its \
+        "{} failed on your work: it ended with {ending}. The last lines of its \
          output:\n\n{tail}\n\nAll of it is in {}. Fix what it shows; the eval runs again when \
          your turn ends.",
+        command.named(),
         log.display()
     )
 }

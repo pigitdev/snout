@@ -53,7 +53,7 @@ pub use harness::{
 #[cfg(all(not(target_arch = "wasm32"), any(test, feature = "testing")))]
 pub use memory::{Call, MemoryWorkspaces};
 #[cfg(not(target_arch = "wasm32"))]
-pub use run::{OwnStep, RunTool, SteerId, Stopping};
+pub use run::{EvalCommand, OwnStep, RunTool, SteerId, Stopping};
 #[cfg(not(target_arch = "wasm32"))]
 pub use workspaces::{
     Attempt, Batches, Candidate, Completed, Composed, DirectAttempt, DirectSave, DirectWorkspaces,

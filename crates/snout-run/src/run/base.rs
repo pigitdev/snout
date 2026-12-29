@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use super::engine::Inner;
 use super::log::RunEvent;
-use super::records::TaskId;
+use super::records::{EvalCommand, TaskId};
 use super::stops::Mark;
 use crate::harness::CheckJob;
 use crate::workspaces::{Attempt, Revision};
@@ -36,13 +36,13 @@ pub(crate) enum BaseResult {
 pub(crate) struct Base {
     /// Which try, counted from 1.
     pub attempt: u32,
-    pub commands: Vec<String>,
+    pub commands: Vec<EvalCommand>,
     pub results: Vec<BaseResult>,
 }
 
 impl Base {
     /// Every one of `commands`, the same ones, passed on the base.
-    pub fn guards(&self, attempt: u32, commands: &[String]) -> bool {
+    pub fn guards(&self, attempt: u32, commands: &[EvalCommand]) -> bool {
         self.attempt == attempt
             && !commands.is_empty()
             && self.commands == commands
@@ -51,12 +51,11 @@ impl Base {
 
     /// The failures on the base, each with its command, as sightings of
     /// their marks.
-    pub fn failures(&self) -> impl Iterator<Item = (&Mark, &str)> {
+    pub fn failures(&self) -> impl Iterator<Item = (&Mark, &EvalCommand)> {
         self.results.iter().filter_map(|result| match result {
-            BaseResult::Failed { mark } => self
-                .commands
-                .get(mark.index)
-                .map(|command| (mark, command.as_str())),
+            BaseResult::Failed { mark } => {
+                self.commands.get(mark.index).map(|command| (mark, command))
+            }
             BaseResult::Passed | BaseResult::Unknown => None,
         })
     }
@@ -69,7 +68,7 @@ pub(super) async fn check(
     inner: Arc<Inner>,
     task: TaskId,
     attempt: Attempt,
-    commands: Vec<String>,
+    commands: Vec<EvalCommand>,
 ) -> Result<()> {
     let host = inner
         .host
@@ -113,7 +112,7 @@ async fn command_on(
     base: &Revision,
     attempt: Attempt,
     index: usize,
-    command: &str,
+    command: &EvalCommand,
 ) -> Result<Option<BaseResult>> {
     let mut changes = inner.updates.subscribe();
     loop {
@@ -155,7 +154,7 @@ async fn run_command(
     base: &Revision,
     attempt: Attempt,
     index: usize,
-    command: &str,
+    command: &EvalCommand,
 ) -> Result<BaseResult> {
     let host = inner
         .host
@@ -175,6 +174,7 @@ async fn run_command(
     let log = logs.join(format!("{}.log", index + 1));
     let job = CheckJob {
         command,
+        place: command.place(),
         workspace: &inner.line.workspace,
         worktree: &place.folder,
         cwd: &place.root,
@@ -183,7 +183,7 @@ async fn run_command(
     let answer = match inner.host.checker.bounded(job, settings.slow_limit).await {
         Ok(answer) => answer,
         Err(error) => {
-            tracing::warn!(%error, task = attempt.task, command, "a base command couldn't run");
+            tracing::warn!(%error, task = attempt.task, %command, "a base command couldn't run");
             return Ok(BaseResult::Unknown);
         }
     };

@@ -163,7 +163,7 @@ pub(crate) enum RunEvent {
     },
     EvalTimedOut {
         task: TaskId,
-        command: String,
+        command: super::EvalCommand,
         log: PathBuf,
     },
     /// The task lands without its eval passing, for this reason, and owes
@@ -185,12 +185,12 @@ pub(crate) enum RunEvent {
         task: TaskId,
         /// Which try, counted from 1.
         attempt: u32,
-        commands: Vec<String>,
+        commands: Vec<super::EvalCommand>,
         results: Vec<super::base::BaseResult>,
     },
     EvalFailed {
         task: TaskId,
-        command: String,
+        command: super::EvalCommand,
         /// How it ended, such as "exit 1".
         ending: String,
         /// All of its output.

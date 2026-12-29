@@ -226,6 +226,12 @@ impl Evals for LocalEvals {
                     .all(|c| !c.trim().is_empty() && !c.contains('\0')),
                 "An eval needs nonempty shell commands"
             );
+            // A shell of the service's own has no folder but the slot's.
+            if let Host::Shell = self.runner.host
+                && let Some(command) = job.commands.iter().find(|c| c.place.is_some())
+            {
+                bail!("This service has no place to run {}", command.named());
+            }
             verify(&self.runner.repo, &job).await?;
             let last = self
                 .last
@@ -553,6 +559,7 @@ impl Try<'_> {
             let log = self.log(index);
             let check = crate::CheckJob {
                 command,
+                place: command.place(),
                 workspace,
                 worktree: &place.folder,
                 cwd: &place.root,

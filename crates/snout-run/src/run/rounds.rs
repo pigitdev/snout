@@ -1,7 +1,7 @@
 //! One round checks a single tip. Recorded probes let a restart follow
 //! the same search without asking for an answer twice.
 use super::limits::CANCEL_WAIT;
-use super::{Eval, RunHandle, TaskId, log::RunEvent};
+use super::{Eval, EvalCommand, RunHandle, TaskId, log::RunEvent};
 use crate::{
     Composed, Evals, HostRecord, Line, Receipt, Revision,
     evals::{EnvironmentDigest, EvalJob, Outcome},
@@ -26,11 +26,11 @@ pub enum RoundResult {
     /// failure must have a passing parent to identify a task.
     Failed {
         task: Option<TaskId>,
-        command: String,
+        command: EvalCommand,
         log: std::path::PathBuf,
     },
     TimedOut {
-        command: String,
+        command: EvalCommand,
     },
     /// A check had no answer within the run's wait for a round.
     Unanswered {
@@ -400,7 +400,7 @@ impl Round {
     async fn bisect<F>(
         &self,
         owner: Option<&Member>,
-        command: &str,
+        command: &EvalCommand,
         mut probe: impl FnMut(String) -> F,
     ) -> Result<Option<TaskId>>
     where
@@ -444,7 +444,7 @@ impl Round {
             let (outcome, parent) = probe(member.commit.clone()).await?;
             match outcome {
                 Outcome::Passed => lo = mid + 1,
-                Outcome::Failed { command: c, .. } if c == command => {
+                Outcome::Failed { command: c, .. } if &c == command => {
                     hi = mid;
                     bad = parent.map(|p| (member.task, p));
                 }
@@ -494,7 +494,7 @@ mod tests {
         let round = round();
         let mut probes = Vec::new();
         let task = round
-            .bisect(owner.then_some(&round.members[1]), "test", |id| {
+            .bisect(owner.then_some(&round.members[1]), &"test".into(), |id| {
                 let n = id.parse::<u32>().expect("numbered test revision");
                 probes.push(n);
                 let outcome = if n >= fails_at || (owner && n < 2) {

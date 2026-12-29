@@ -176,9 +176,23 @@ pub(super) struct Checks {
     varies: Mutex<HashSet<String>>,
     /// Commands it won't run, with why.
     refuses: Mutex<HashMap<String, String>>,
+    /// The places it can run a command in.
+    knows: Mutex<HashSet<String>>,
+    /// Where each run was asked for.
+    places: Mutex<Vec<Option<String>>>,
 }
 
 impl Checks {
+    /// It can run commands in `place`.
+    pub(super) fn knows(&self, place: &str) {
+        lock(&self.knows).insert(place.to_owned());
+    }
+
+    /// The place of each run so far, in order.
+    pub(super) fn places(&self) -> Vec<Option<String>> {
+        lock(&self.places).clone()
+    }
+
     /// It won't run `command`, for this reason.
     pub(super) fn refuses(&self, command: &str, why: &str) {
         lock(&self.refuses).insert(command.to_owned(), why.to_owned());
@@ -212,6 +226,15 @@ impl Checker for Checks {
             .map_or(Ok(()), |why| Err(why.clone()))
     }
 
+    fn admit_at(&self, command: &str, place: Option<&str>) -> Result<(), String> {
+        match place {
+            Some(place) if !lock(&self.knows).contains(place) => {
+                Err(format!("this checker knows no place named {place}"))
+            }
+            _ => self.admit(command),
+        }
+    }
+
     fn check<'a>(&'a self, job: CheckJob<'a>) -> BoxFuture<'a, Result<CheckRun>> {
         Box::pin(async move {
             let span = lock(&self.takes).get(job.command).copied();
@@ -238,6 +261,7 @@ impl Checker for Checks {
                 ),
             )?;
             lock(&self.runs).push((job.command.to_owned(), job.cwd.to_path_buf()));
+            lock(&self.places).push(job.place.map(str::to_owned));
             Ok(CheckRun {
                 passed,
                 ending: if passed { "exit 0" } else { "exit 1" }.to_owned(),
@@ -311,7 +335,7 @@ pub(super) fn task(sentence: &str, commands: &[&str]) -> NewTask {
         goal: format!("{sentence}, and it shows"),
         eval: Eval {
             reading: vec!["the change reads well".to_owned()],
-            commands: commands.iter().map(|&command| command.to_owned()).collect(),
+            commands: commands.iter().map(|&command| command.into()).collect(),
         },
         origin: "test".to_owned(),
         ..NewTask::default()
@@ -323,9 +347,9 @@ pub(super) struct Bench {
     _dir: tempfile::TempDir,
     workspace: PathBuf,
     pub(super) log: PathBuf,
-    spaces: Arc<MemoryWorkspaces>,
+    pub(super) spaces: Arc<MemoryWorkspaces>,
     pub(super) harness: Arc<Scripted>,
-    checks: Arc<Checks>,
+    pub(super) checks: Arc<Checks>,
 }
 
 impl Bench {
@@ -405,7 +429,7 @@ pub(super) async fn finish(handle: RunHandle, driver: Driver) {
     driver.await.expect("the run ends cleanly");
 }
 
-fn by(agent: u32, task: u32, number: u32) -> Attempt {
+pub(super) fn by(agent: u32, task: u32, number: u32) -> Attempt {
     Attempt {
         agent: Some(agent),
         ..Attempt::new(task, number)

@@ -82,6 +82,7 @@ async fn run_one(
     let ended = checker
         .check(CheckJob {
             command,
+            place: None,
             workspace: place.workspace,
             worktree: place.worktree,
             cwd: &cwd,

@@ -1930,6 +1930,7 @@ impl PlanRun {
             self.publish();
             let job = CheckJob {
                 command,
+                place: None,
                 workspace: &workspace,
                 worktree: &plan_tree.folder,
                 cwd: &plan_tree.root,

@@ -58,5 +58,9 @@ others names the later one, which can name the earlier.
 `NewTask::milestone` is the host's own number for what ships together. The
 run keeps it and never reads it.
 
-`TaskChange::after` and `TaskChange::milestone` tell a field left out from
-one that was cleared: `null` clears it.
+`NewTask::place` is the host's own name for where the task starts, such as
+one of several repositories a run works in. The run gives it to
+`Workspaces::open_at` each time it opens the try and never reads it.
+
+`TaskChange::after`, `TaskChange::milestone` and `TaskChange::place` tell a
+field left out from one that was cleared: `null` clears it.

@@ -7,7 +7,8 @@ use std::path::PathBuf;
 
 use super::log::{CardKind, Goal, RunEvent};
 use super::records::{
-    AgentId, AgentStatus, Card, NewAgent, NewTask, RunState, Status, TaskId, TaskState, TaskStatus,
+    AgentId, AgentStatus, Card, EvalCommand, NewAgent, NewTask, RunState, Status, TaskId,
+    TaskState, TaskStatus,
 };
 use crate::workspaces::{Attempt, HostRecord};
 
@@ -119,7 +120,7 @@ impl TaskBook {
             self.tried
                 .sightings
                 .entry(mark.clone())
-                .or_insert_with(|| (command.to_owned(), 0))
+                .or_insert_with(|| (command.clone(), 0))
                 .1 += 1;
         }
     }
@@ -155,7 +156,7 @@ pub(crate) enum Note {
     CarryOn,
     /// An eval command failed.
     EvalFailed {
-        command: String,
+        command: EvalCommand,
         ending: String,
         log: PathBuf,
     },
@@ -463,6 +464,9 @@ impl Book {
                 if let Some(milestone) = change.milestone {
                     task.new.milestone = milestone;
                 }
+                if let Some(place) = &change.place {
+                    task.new.place.clone_from(place);
+                }
                 if let Some(after) = change.after {
                     task.new.after = after;
                 }
@@ -636,7 +640,7 @@ impl Book {
             } => {
                 self.owe(
                     *task,
-                    format!("Make `{command}` pass"),
+                    format!("Make {} pass", command.named()),
                     super::Owed::EvalFailed {
                         command: command.clone(),
                         log: log.clone(),
@@ -1040,7 +1044,7 @@ impl Book {
     }
 
     /// The task's `commands` passed on its try's base too.
-    pub(crate) fn guarded(&self, task: TaskId, commands: &[String]) -> bool {
+    pub(crate) fn guarded(&self, task: TaskId, commands: &[EvalCommand]) -> bool {
         self.tasks.get(&task).is_some_and(|t| {
             t.base
                 .as_ref()
@@ -1053,8 +1057,8 @@ impl Book {
     /// checked for those commands, nor started in `started`.
     pub(crate) fn base_due(
         &self,
-        started: &HashSet<(TaskId, u32, Vec<String>)>,
-    ) -> Option<(Attempt, Vec<String>)> {
+        started: &HashSet<(TaskId, u32, Vec<EvalCommand>)>,
+    ) -> Option<(Attempt, Vec<EvalCommand>)> {
         self.tasks.iter().find_map(|(id, t)| {
             let commands = &t.new.eval.commands;
             let checked = t
@@ -1215,6 +1219,7 @@ impl Book {
                     eval: task.new.eval.clone(),
                     origin: task.new.origin.clone(),
                     milestone: task.new.milestone,
+                    place: task.new.place.clone(),
                     after: task.new.after,
                     agent: task.agent,
                     state: match &task.phase {
@@ -1292,7 +1297,7 @@ mod tests {
                 goal: format!("Thing {id} is done"),
                 eval: Eval {
                     reading: Vec::new(),
-                    commands: vec!["true".to_owned()],
+                    commands: vec!["true".into()],
                 },
                 ..NewTask::default()
             },
@@ -1405,7 +1410,7 @@ mod tests {
         RunEvent::BaseChecked {
             task: TaskId(1),
             attempt,
-            commands: vec!["true".to_owned()],
+            commands: vec!["true".into()],
             results,
         }
     }
@@ -1432,13 +1437,13 @@ mod tests {
         book.apply(&started(1, 1));
         assert_eq!(
             book.base_due(&HashSet::new()).map(|(a, c)| (a.number, c)),
-            Some((1, vec!["true".to_owned()]))
+            Some((1, vec!["true".into()]))
         );
         book.apply(&base(1, vec![BaseResult::Passed]));
         assert_eq!(book.base_due(&HashSet::new()), None, "checked once a try");
-        assert!(book.guarded(TaskId(1), &["true".to_owned()]));
+        assert!(book.guarded(TaskId(1), &["true".into()]));
         assert!(
-            !book.guarded(TaskId(1), &["other".to_owned()]),
+            !book.guarded(TaskId(1), &["other".into()]),
             "another eval was not checked on the base"
         );
         book.apply(&RunEvent::TurnEnded {
@@ -1491,7 +1496,7 @@ mod tests {
                 .and_then(|t| t.sightings.get(&failed_mark()).map(|s| s.1))
         };
         assert_eq!(sightings(&book), Some(1));
-        assert!(!book.guarded(TaskId(1), &["true".to_owned()]));
+        assert!(!book.guarded(TaskId(1), &["true".into()]));
         book.apply(&RunEvent::Retried { task: TaskId(1) });
         assert_eq!(sightings(&book), Some(1), "the same try keeps its base");
         book.apply(&RunEvent::SetAside {
@@ -1947,7 +1952,7 @@ mod tests {
         });
         book.apply(&RunEvent::EvalFailed {
             task: TaskId(1),
-            command: "true".to_owned(),
+            command: "true".into(),
             ending: "exit 1".to_owned(),
             log: PathBuf::from("eval.log"),
             mark: None,

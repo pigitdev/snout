@@ -223,7 +223,7 @@ impl TaskEvents {
         let list = task.list(self.task);
         // Keep the failing command as the heading of a retry.
         if let Some((heading, rest)) = prompt.split_once("\n\n")
-            && matches!(task.notes.first(),Some(super::book::Note::EvalFailed{command,..}) if heading.starts_with(&format!("`{command}`")))
+            && matches!(task.notes.first(),Some(super::book::Note::EvalFailed{command,..}) if heading.starts_with(&command.named()))
         {
             return format!("{heading}\n\n{list}\n\n{rest}");
         }

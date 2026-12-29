@@ -38,6 +38,8 @@ pub enum Call {
     History,
     KeepFix,
     End,
+    /// The try opened next starts at the host's place of this name.
+    Place(Attempt, String),
     Open(Attempt),
     Find(Attempt),
     Complete(Attempt),
@@ -361,6 +363,19 @@ impl Workspaces for MemoryWorkspaces {
             self.record(Call::End);
             remove(&Self::line_tree(line))
         })
+    }
+
+    /// Every place is the try's own folder; the name is recorded.
+    fn open_at<'a>(
+        &'a self,
+        line: &'a Line,
+        attempt: Attempt,
+        place: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<Workspace>> {
+        if let Some(place) = place {
+            self.record(Call::Place(attempt, place.to_owned()));
+        }
+        self.open(line, attempt)
     }
 
     fn open<'a>(&'a self, line: &'a Line, attempt: Attempt) -> BoxFuture<'a, Result<Workspace>> {

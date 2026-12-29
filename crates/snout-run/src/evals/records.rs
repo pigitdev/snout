@@ -6,6 +6,8 @@ use futures::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
+use crate::run::EvalCommand;
+
 /// The run hands off a finished task's eval, then asks how it went.
 /// A job belongs to the answer that took it.
 pub trait Evals: Send + Sync {
@@ -79,7 +81,7 @@ pub struct EvalJob {
     /// The full name of that commit's tree, checked even on a receipt hit.
     pub tree: String,
     /// Shell commands in order. The first to fail ends the eval.
-    pub commands: Vec<String>,
+    pub commands: Vec<EvalCommand>,
     /// Reading belongs to the eval's identity, even when only its commands run here.
     #[serde(default)]
     pub reading: Vec<String>,
@@ -105,13 +107,13 @@ pub enum Queue {
 pub enum Outcome {
     Passed,
     Failed {
-        command: String,
+        command: EvalCommand,
         /// The exit status, including the signal when there was one.
         ending: String,
         log: PathBuf,
     },
     TimedOut {
-        command: String,
+        command: EvalCommand,
         /// Time spent on the commands together, up to the one stopped.
         after: Duration,
         log: PathBuf,
@@ -136,7 +138,7 @@ pub struct Receipt {
     pub settings: Option<RunnerSettings>,
     pub commit: String,
     pub tree: String,
-    pub commands: Vec<String>,
+    pub commands: Vec<EvalCommand>,
     pub environment: EnvironmentDigest,
     pub queue: Queue,
     /// Time spent running commands, without the wait, checkout or setup.

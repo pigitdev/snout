@@ -10,6 +10,7 @@ use anyhow::{Context as _, Result};
 use tokio::time::{sleep, timeout};
 
 use super::*;
+use crate::EvalCommand;
 use crate::git::git;
 
 struct Repo {
@@ -48,7 +49,7 @@ impl Repo {
         Ok(EvalJob {
             commit: git(&self.repo, &["rev-parse", "HEAD"]).await?,
             tree: git(&self.repo, &["rev-parse", "HEAD^{tree}"]).await?,
-            commands: commands.iter().map(|c| (*c).to_owned()).collect(),
+            commands: commands.iter().map(|&c| c.into()).collect(),
             reading: vec![],
             environment: None,
             needs_build: false,
@@ -443,7 +444,7 @@ async fn the_slot_refuses_a_moving_name_a_bad_command_or_a_tracked_cache() -> Re
     invalid.commit = "HEAD".into();
     assert!(service.submit(invalid).await.is_err());
     let mut invalid = job.clone();
-    invalid.commands.push(String::new());
+    invalid.commands.push(EvalCommand::default());
     assert!(service.submit(invalid).await.is_err());
     assert!(run(&service, job).await.is_err());
     assert!(r.receipts()?.is_empty());
@@ -555,7 +556,8 @@ async fn two_copies_of_the_same_eval_share_even_a_failure() -> Result<()> {
     Ok(())
 }
 
-/// Runs a command in a shell, in the folder the job names.
+/// Runs a command in a shell, in the folder the job names. A place is a
+/// folder of the worktree.
 struct Shell(&'static str);
 
 impl crate::Checker for Shell {
@@ -571,7 +573,10 @@ impl crate::Checker for Shell {
             let output = fs::File::create(job.log)?;
             let status = tokio::process::Command::new("/bin/sh")
                 .args(["-c", job.command])
-                .current_dir(job.cwd)
+                .current_dir(match job.place {
+                    Some(place) => job.worktree.join(place),
+                    None => job.cwd.to_owned(),
+                })
                 .stdout(output)
                 .kill_on_drop(true)
                 .status()
@@ -631,6 +636,37 @@ async fn a_checker_runs_in_the_workspaces_folder_and_keeps_its_builds() -> Resul
     let receipts = r.receipts()?;
     let log = &receipts.last().context("a receipt")?.logs[0];
     assert_eq!(fs::read_to_string(log)?, "tracked\n");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_command_runs_in_its_place_and_its_receipt_names_it() -> Result<()> {
+    let r = Repo::new().await?;
+    for folder in ["app", "lib"] {
+        fs::create_dir(r.repo.join(folder))?;
+        fs::write(r.repo.join(folder).join("name"), folder)?;
+    }
+    let mut job = r.job("one", &["cat name"]).await?;
+    job.commands.push(EvalCommand::from("cat name").at("lib"));
+    job.commands.push(EvalCommand::from("exit 3").at("lib"));
+    let service = r.checked("app", "one").await?;
+    let outcome = run(&service, job.clone()).await?;
+    let Outcome::Failed { command, .. } = &outcome else {
+        anyhow::bail!("it fails: {outcome:?}");
+    };
+    assert_eq!(command, &job.commands[2]);
+    let receipt = &r.receipts()?[0];
+    assert_eq!(receipt.commands, job.commands);
+    assert_eq!(fs::read_to_string(&receipt.logs[0])?, "app");
+    assert_eq!(fs::read_to_string(&receipt.logs[1])?, "lib");
+    service.close().await;
+
+    let service = r.open(r.settings())?;
+    let refused = service.submit(job).await.unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "This service has no place to run `cat name` in lib"
+    );
     Ok(())
 }
 

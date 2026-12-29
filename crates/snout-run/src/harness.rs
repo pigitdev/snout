@@ -286,6 +286,10 @@ pub trait AgentHarness: Send + Sync {
 #[derive(Clone, Copy, Debug)]
 pub struct CheckJob<'a> {
     pub command: &'a str,
+    /// The host's own name for where it runs, when the eval gave it one. The
+    /// checker finds that folder in the worktree. Without one it runs in
+    /// `cwd`.
+    pub place: Option<&'a str>,
     /// The person's own checkout. Its project settings apply.
     pub workspace: &'a Path,
     /// The plan's worktree, where the check may write.
@@ -324,6 +328,16 @@ pub trait Checker: Send + Sync {
     fn admit(&self, command: &str) -> Result<(), String> {
         let _ = command;
         Ok(())
+    }
+
+    /// Whether this checker would run `command` in the host's `place`. One
+    /// that knows no places refuses a command that names one, so none runs
+    /// in the wrong folder.
+    fn admit_at(&self, command: &str, place: Option<&str>) -> Result<(), String> {
+        match place {
+            None => self.admit(command),
+            Some(place) => Err(format!("this checker knows no place named {place}")),
+        }
     }
 
     /// Run a command within `limit`, when there is one. `None` means time

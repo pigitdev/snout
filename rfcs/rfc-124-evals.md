@@ -20,6 +20,8 @@ the service. What to do with the answer belongs to the run.
    available to the runner. Give `submit` an `EvalJob` with the full Git ids of
    the commit and tree, the commands in order and whether they need a build
    folder. A host can require a digest or accept the runner's own.
+   A command can name a `place`, the host's own name for the folder it runs
+   in. The checker gets it in `CheckJob::place`, and the receipt keeps it.
 2. Keep the `JobId` while the batch waits. Call `receipt`
    once to collect the answer. Dropping a wait leaves the job running.
 3. If the task no longer needs the answer, call `cancel`. Collect the answer

@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use super::Limits;
+use super::{EvalCommand, Limits};
 
 /// How many of a failing command's last log lines its mark reads.
 const TAIL: usize = 200;
@@ -57,7 +57,7 @@ impl Mark {
 pub(crate) enum Stop {
     /// One failure was seen this often.
     Repeat {
-        command: String,
+        command: EvalCommand,
         ending: String,
         times: u32,
     },
@@ -72,7 +72,7 @@ impl Stop {
     pub(crate) fn sentence(&self) -> String {
         match self {
             Self::Repeat { command, times, .. } => {
-                format!("`{command}` failed the same way {times} times")
+                format!("{} failed the same way {times} times", command.named())
             }
             Self::Total { count } => format!("{count} evals failed in this try"),
             Self::Time { spent_ms } => format!(
@@ -87,7 +87,7 @@ impl Stop {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Tried {
     /// Each failure seen, with its command and how often.
-    pub sightings: BTreeMap<Mark, (String, u32)>,
+    pub sightings: BTreeMap<Mark, (EvalCommand, u32)>,
     /// How many evals failed, marked or not.
     pub failed_evals: u32,
     /// How long its turns took.
@@ -150,7 +150,7 @@ impl Tried {
                 } else {
                     format!("{times} times")
                 };
-                format!("`{command}` failed with {}, {count}", mark.ending)
+                format!("{} failed with {}, {count}", command.named(), mark.ending)
             })
             .collect();
         let marked: u32 = self.sightings.values().map(|(_, times)| times).sum();

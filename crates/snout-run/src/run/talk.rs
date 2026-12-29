@@ -63,8 +63,13 @@ pub enum TodoFrom {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Owed {
-    Conflict { paths: Vec<PathBuf> },
-    EvalFailed { command: String, log: PathBuf },
+    Conflict {
+        paths: Vec<PathBuf>,
+    },
+    EvalFailed {
+        command: super::EvalCommand,
+        log: PathBuf,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

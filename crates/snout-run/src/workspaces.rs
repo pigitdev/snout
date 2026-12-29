@@ -79,6 +79,19 @@ pub trait Workspaces: Send + Sync {
     /// away; it stands on the line as it is now.
     fn open<'a>(&'a self, line: &'a Line, attempt: Attempt) -> BoxFuture<'a, Result<Workspace>>;
 
+    /// [`open`](Self::open) for a task that names where it starts, in the
+    /// host's own words. The answer's `root` is that place. An answer that
+    /// knows no places opens the try as it always does.
+    fn open_at<'a>(
+        &'a self,
+        line: &'a Line,
+        attempt: Attempt,
+        place: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<Workspace>> {
+        let _ = place;
+        self.open(line, attempt)
+    }
+
     /// The try's folder as it stands, without making one: `None` when it has
     /// none now.
     fn find<'a>(

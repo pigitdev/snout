@@ -353,8 +353,8 @@ impl RunHandle {
     /// Refused when the checker won't run one of `eval`'s commands.
     fn admit(&self, eval: &Eval) -> Result<()> {
         for command in &eval.commands {
-            if let Err(why) = self.inner.host.checker.admit(command) {
-                bail!("`{command}` can't run here: {why}");
+            if let Err(why) = self.inner.host.checker.admit_at(command, command.place()) {
+                bail!("{} can't run here: {why}", command.named());
             }
         }
         Ok(())

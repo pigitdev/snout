@@ -45,11 +45,15 @@ async fn run(job: CheckJob<'_>) -> Result<CheckRun> {
 
     let CheckJob {
         command,
+        place,
         workspace,
         worktree,
         cwd,
         log,
     } = job;
+    if let Some(place) = place {
+        anyhow::bail!("There is no place named {place} to run `{command}` in");
+    }
 
     let config = crate::project::load_project_config(workspace)?;
     let settings = command_sandbox(cwd, &config)?;

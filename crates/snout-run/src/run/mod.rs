@@ -19,6 +19,8 @@ mod hold;
 mod hold_tests;
 mod limits;
 mod log;
+#[cfg(test)]
+mod place_tests;
 mod prompt;
 mod questions;
 mod records;
@@ -39,8 +41,8 @@ pub use handle::{RunHandle, RunHost, RunStart, start, start_with_answerer, start
 pub use hold::Held;
 pub use limits::{EVAL_WAIT, Limits};
 pub use records::{
-    AgentChange, AgentId, AgentStatus, Card, Eval, NewAgent, NewTask, RunState, Status, TaskChange,
-    TaskId, TaskState, TaskStatus, Unchecked,
+    AgentChange, AgentId, AgentStatus, Card, Eval, EvalCommand, NewAgent, NewTask, RunState,
+    Status, TaskChange, TaskId, TaskState, TaskStatus, Unchecked,
 };
 pub use rounds::{Member, Push, Round, RoundResult};
 pub use steers::SteerRefusal;

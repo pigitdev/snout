@@ -67,7 +67,7 @@ async fn answer(
         .submit(EvalJob {
             commit: commit.to_owned(),
             tree,
-            commands,
+            commands: commands.into_iter().map(Into::into).collect(),
             reading: Vec::new(),
             environment: None,
             needs_build: false,
@@ -333,13 +333,13 @@ impl PlanRun {
                         log,
                     } => {
                         tried.result = EvalResult::Failed;
-                        tried.command = Some(command);
+                        tried.command = Some(command.run);
                         tried.ending = Some(ending);
                         last_log = Some(log);
                     }
                     Outcome::TimedOut { command, after, .. } => {
                         tried.result = EvalResult::TimedOut;
-                        tried.command = Some(command);
+                        tried.command = Some(command.run);
                         tried.ending = Some(format!("out of time after {} s", after.as_secs()));
                     }
                     Outcome::Cancelled | Outcome::Unanswered { .. } => {

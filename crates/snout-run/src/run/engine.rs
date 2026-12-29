@@ -19,7 +19,7 @@ use super::book::{Book, Phase, Step};
 use super::handle::RunHost;
 use super::log::{CardKind, Goal, RunEvent, RunLog, task_choices};
 use super::prompt::{ROLE, RULES, commit_message, prompt};
-use super::records::{AgentId, TaskId};
+use super::records::{AgentId, EvalCommand, TaskId};
 use super::stops::{Mark, Stop};
 use crate::harness::{AgentReply, AgentTurn, CheckJob, GoalOutcome, Question, TurnEvents};
 use crate::workspaces::{Attempt, Completed, Keep, Landed, Line};
@@ -333,7 +333,7 @@ pub(crate) async fn drive(inner: Arc<Inner>, mut wake: mpsc::UnboundedReceiver<(
     // candidate's way.
     let checks_bases = batches && inner.service.is_none();
     let mut bases = FuturesUnordered::new();
-    let mut started: HashSet<(TaskId, u32, Vec<String>)> = HashSet::new();
+    let mut started: HashSet<(TaskId, u32, Vec<EvalCommand>)> = HashSet::new();
     loop {
         let direct = inner.book().direct.ready(&running, inner.holding());
         for agent in direct {
@@ -504,6 +504,8 @@ struct TurnPlan {
     thread: Option<String>,
     prompt: String,
     goal: String,
+    /// The host's name for where the task starts.
+    place: Option<String>,
 }
 
 async fn turn(inner: &Arc<Inner>, agent: AgentId, task: TaskId) -> Result<()> {
@@ -539,6 +541,7 @@ async fn turn(inner: &Arc<Inner>, agent: AgentId, task: TaskId) -> Result<()> {
             profile: book_agent.new.profile,
             thread: book_agent.thread.clone(),
             prompt: prompt(task, book_task),
+            place: book_task.new.place.clone(),
             goal: book_task.new.goal.clone(),
         }
     };
@@ -550,7 +553,9 @@ async fn turn(inner: &Arc<Inner>, agent: AgentId, task: TaskId) -> Result<()> {
     if let Some(aside) = plan.aside {
         workspaces.set_aside(line, aside).await?;
     }
-    let place = workspaces.open(line, plan.attempt).await?;
+    let place = workspaces
+        .open_at(line, plan.attempt, plan.place.as_deref())
+        .await?;
     inner.sync_conflict(plan.attempt).await?;
     let prompt = match workspaces.turn_context(line, plan.attempt).await? {
         Some(context) => format!("{}\n\n{}", context.trim_end(), plan.prompt),
@@ -727,12 +732,13 @@ async fn complete(inner: &Inner, task: TaskId) -> Result<()> {
 }
 
 async fn eval(inner: &Inner, task: TaskId) -> Result<()> {
-    let (attempt, commands) = {
+    let (attempt, commands, start) = {
         let book = inner.book();
         let book_task = book.task(task).context("No such task")?;
         (
             book.attempt(task).context("No such task")?,
             book_task.new.eval.commands.clone(),
+            book_task.new.place.clone(),
         )
     };
     if commands.is_empty() {
@@ -763,7 +769,11 @@ async fn eval(inner: &Inner, task: TaskId) -> Result<()> {
         },
         None => inner.evaluating.lock().await,
     };
-    let place = inner.host.workspaces.open(&inner.line, attempt).await?;
+    let place = inner
+        .host
+        .workspaces
+        .open_at(&inner.line, attempt, start.as_deref())
+        .await?;
     std::fs::create_dir_all(&inner.evals)
         .with_context(|| format!("Could not create {}", inner.evals.display()))?;
     let stamp = std::time::SystemTime::now()
@@ -784,6 +794,7 @@ async fn eval(inner: &Inner, task: TaskId) -> Result<()> {
             .bounded(
                 CheckJob {
                     command,
+                    place: command.place(),
                     workspace: &inner.line.workspace,
                     worktree: &place.folder,
                     cwd: &place.root,

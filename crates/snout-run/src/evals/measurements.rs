@@ -2,16 +2,22 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use super::{EnvironmentDigest, EvalJob, Queue};
+use crate::run::EvalCommand;
 
 /// How long each eval has taken in each environment, across trees.
 #[derive(Default)]
 pub struct Measurements {
-    times: HashMap<EnvironmentDigest, HashMap<Vec<String>, Vec<Duration>>>,
+    times: HashMap<EnvironmentDigest, HashMap<Vec<EvalCommand>, Vec<Duration>>>,
 }
 
 impl Measurements {
     /// Count one try. A reused receipt adds no time.
-    pub fn record(&mut self, commands: &[String], environment: &EnvironmentDigest, time: Duration) {
+    pub fn record(
+        &mut self,
+        commands: &[EvalCommand],
+        environment: &EnvironmentDigest,
+        time: Duration,
+    ) {
         self.times
             .entry(environment.clone())
             .or_default()
@@ -22,7 +28,11 @@ impl Measurements {
 
     /// The shortest time in which at least 95 percent of the tries
     /// finished. With fewer than twenty tries this is the longest one.
-    pub fn p95(&self, commands: &[String], environment: &EnvironmentDigest) -> Option<Duration> {
+    pub fn p95(
+        &self,
+        commands: &[EvalCommand],
+        environment: &EnvironmentDigest,
+    ) -> Option<Duration> {
         let mut times = self.times.get(environment)?.get(commands)?.clone();
         let rank = times.len() - times.len() / 20;
         Some(*times.select_nth_unstable(rank - 1).1)

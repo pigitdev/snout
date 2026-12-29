@@ -45,6 +45,11 @@ pub struct NewTask {
     /// never reads it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub milestone: Option<u32>,
+    /// The host's own name for where the task starts, such as one of several
+    /// repositories the run works in. The run hands it to
+    /// [`Workspaces::open_at`](crate::Workspaces::open_at) and never reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
     /// The task it waits for: it doesn't start before that one is over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<TaskId>,
@@ -57,9 +62,132 @@ pub struct Eval {
     /// it doesn't judge them yet.
     #[serde(default)]
     pub reading: Vec<String>,
-    /// Commands run in the try's folder. Every one must pass.
+    /// Commands run in the try's folder, or in the place one names. Every
+    /// one must pass.
     #[serde(default)]
-    pub commands: Vec<String>,
+    pub commands: Vec<EvalCommand>,
+}
+
+/// A shell command of an eval, and where the host runs it.
+///
+/// Without a place it is written as a plain string, as in older logs. With
+/// one it is written as `{"run": "cargo test", "place": "app"}`.
+///
+/// It reads as its command: it derefs to it and displays it. It equals a
+/// string only when it has no place, as that string would read.
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(from = "Written", into = "Written")]
+pub struct EvalCommand {
+    pub run: String,
+    /// The host's own name for the folder it runs in. The run hands it on in
+    /// [`CheckJob::place`](crate::CheckJob::place) and never reads it.
+    pub place: Option<String>,
+}
+
+/// An [`EvalCommand`] as a log has it.
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum Written {
+    Plain(String),
+    Placed {
+        run: String,
+        #[serde(default)]
+        place: Option<String>,
+    },
+}
+
+impl From<Written> for EvalCommand {
+    fn from(written: Written) -> Self {
+        match written {
+            Written::Plain(run) => Self { run, place: None },
+            Written::Placed { run, place } => Self { run, place },
+        }
+    }
+}
+
+impl From<EvalCommand> for Written {
+    fn from(command: EvalCommand) -> Self {
+        let EvalCommand { run, place } = command;
+        match place {
+            None => Self::Plain(run),
+            place => Self::Placed { run, place },
+        }
+    }
+}
+
+impl EvalCommand {
+    /// The same command, run in the host's place of this name.
+    #[must_use]
+    pub fn at(self, place: impl Into<String>) -> Self {
+        Self {
+            place: Some(place.into()),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.run
+    }
+
+    #[must_use]
+    pub fn place(&self) -> Option<&str> {
+        self.place.as_deref()
+    }
+
+    /// The command as a sentence names it, with its place when it has one:
+    /// "`cargo test`", or "`cargo test` in app".
+    #[must_use]
+    pub fn named(&self) -> String {
+        match &self.place {
+            None => format!("`{}`", self.run),
+            Some(place) => format!("`{}` in {place}", self.run),
+        }
+    }
+}
+
+impl From<String> for EvalCommand {
+    fn from(run: String) -> Self {
+        Self { run, place: None }
+    }
+}
+
+impl From<&str> for EvalCommand {
+    fn from(run: &str) -> Self {
+        run.to_owned().into()
+    }
+}
+
+impl std::ops::Deref for EvalCommand {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.run
+    }
+}
+
+impl std::fmt::Display for EvalCommand {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.run)
+    }
+}
+
+impl PartialEq<str> for EvalCommand {
+    fn eq(&self, other: &str) -> bool {
+        self.place.is_none() && self.run == other
+    }
+}
+
+impl PartialEq<&str> for EvalCommand {
+    fn eq(&self, other: &&str) -> bool {
+        self == *other
+    }
+}
+
+impl PartialEq<String> for EvalCommand {
+    fn eq(&self, other: &String) -> bool {
+        self == other.as_str()
+    }
 }
 
 /// An agent to add to a run.
@@ -111,6 +239,14 @@ pub struct TaskChange {
         skip_serializing_if = "Option::is_none"
     )]
     pub milestone: Option<Option<u32>>,
+    /// `Some(None)` takes its place away. The next opening of its try hears
+    /// of it.
+    #[serde(
+        default,
+        deserialize_with = "given",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub place: Option<Option<String>>,
     /// `Some(None)` lets it start at once.
     #[serde(
         default,
@@ -131,7 +267,7 @@ where
 
 impl TaskChange {
     /// Whether it changes what the agent is told, rather than only the
-    /// task's milestone or the task it waits for.
+    /// task's milestone, its place or the task it waits for.
     #[must_use]
     pub fn says_more(&self) -> bool {
         self.sentence.is_some() || self.goal.is_some() || self.eval.is_some()
@@ -212,6 +348,9 @@ pub struct TaskStatus {
     pub origin: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub milestone: Option<u32>,
+    /// The host's own name for where it starts, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
     /// The task it waits for, or waited for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<TaskId>,
