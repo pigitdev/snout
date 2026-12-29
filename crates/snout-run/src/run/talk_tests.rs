@@ -897,6 +897,51 @@ async fn a_turn_offers_only_the_runs_tools_and_rejects_malformed_calls() -> Resu
 }
 
 #[tokio::test]
+async fn a_file_that_grows_beside_the_trys_folder_is_progress() -> Result<()> {
+    let mut bench = Bench::new();
+    let beside = bench.dir.path().join("beside");
+    std::fs::create_dir(&beside)?;
+    std::fs::write(beside.join("lib.rs"), "one")?;
+    let mut spaces =
+        MemoryWorkspaces::new(bench.dir.path().join("tries")).with_existing_line("line");
+    spaces.beside.push(crate::ChangedFile::within(
+        &beside,
+        std::path::Path::new("lib.rs"),
+        "beside/lib.rs".into(),
+    ));
+    bench.host.workspaces = Arc::new(spaces);
+    let (run, driver) = bench.begin().await?;
+    let turn = bench.turn().await;
+    turn.events
+        .call("todo_add", &serde_json::json!({"text":"Missing"}))
+        .await
+        .expect("an item");
+    for words in ["one, two", "one, two, three"] {
+        assert!(matches!(
+            turn.events.stopping("").await,
+            Stopping::CarryOn(_)
+        ));
+        std::fs::write(beside.join("lib.rs"), words)?;
+    }
+    assert!(matches!(
+        turn.events.stopping("").await,
+        Stopping::CarryOn(_)
+    ));
+    assert!(run.status().cards.is_empty());
+    turn.events.stopping("").await;
+    let status = bench.until(|s| !s.cards.is_empty()).await;
+    assert!(
+        status.cards[0]
+            .detail
+            .as_deref()
+            .is_some_and(|d| d.contains("Missing"))
+    );
+    run.stop();
+    driver.await??;
+    check_cuts(&bench, &run).await
+}
+
+#[tokio::test]
 async fn a_turn_can_read_another_trys_saved_work_only_at_the_paths_it_lists() -> Result<()> {
     use serde_json::json;
     let mut bench = Bench::new();

@@ -172,6 +172,28 @@ pub trait Workspaces: Send + Sync {
         Box::pin(async { Ok(Vec::new()) })
     }
 
+    /// The same paths with the file each one names, as it is on disk now. The
+    /// run reads only the sizes and the times of these files, to see whether a
+    /// turn that leaves its list open still gets somewhere.
+    ///
+    /// The default answer looks for every path in the try's `root`. An answer
+    /// whose tries also write beside that folder says here where those files
+    /// are.
+    fn changed_files<'a>(
+        &'a self,
+        line: &'a Line,
+        attempt: Attempt,
+        root: &'a Path,
+    ) -> BoxFuture<'a, Result<Vec<ChangedFile>>> {
+        Box::pin(async move {
+            let paths = self.changed(line, attempt).await?;
+            Ok(paths
+                .into_iter()
+                .map(|path| ChangedFile::within(root, &path.clone(), path))
+                .collect())
+        })
+    }
+
     /// One file's diff in a change that landed on the line.
     fn show<'a>(
         &'a self,
@@ -345,6 +367,45 @@ pub enum Completed {
     Ready(Option<String>),
     /// The agent has this to do before its work is kept.
     Back(String),
+}
+
+/// A path a try changed, with the file it names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChangedFile {
+    /// The path as [`Workspaces::changed`] says it.
+    pub path: PathBuf,
+    /// Where the file is. `None` when the answer cannot name one it may read.
+    /// A file that is gone may still be named.
+    pub file: Option<PathBuf>,
+}
+
+impl ChangedFile {
+    /// The file at `inner` in `folder`, said as `path`. It names no file when
+    /// `inner` is absolute or climbs with `..`, or when a link on the way to
+    /// it leads out of the folder.
+    #[must_use]
+    pub fn within(folder: &Path, inner: &Path, path: PathBuf) -> Self {
+        Self {
+            path,
+            file: Self::file(folder, inner),
+        }
+    }
+
+    fn file(folder: &Path, inner: &Path) -> Option<PathBuf> {
+        if !inner
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+        {
+            return None;
+        }
+        let folder = folder.canonicalize().ok()?;
+        let file = folder.join(inner);
+        file.parent()?
+            .canonicalize()
+            .ok()?
+            .starts_with(&folder)
+            .then_some(file)
+    }
 }
 
 /// A path another open try changed, and when it last saved it.
@@ -571,4 +632,28 @@ pub trait Batches: Send + Sync {
         id: u64,
         passed: &'a [Receipt],
     ) -> BoxFuture<'a, Result<Option<Vec<Published>>>>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_changed_file_is_named_only_inside_its_folder() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let (folder, outside) = (dir.path().join("try"), dir.path().join("outside"));
+        std::fs::create_dir_all(folder.join("src")).expect("a folder");
+        std::fs::create_dir(&outside).expect("a folder");
+        let file = |inner: &str| ChangedFile::within(&folder, Path::new(inner), "said".into()).file;
+        let real = folder.canonicalize().expect("a folder");
+        assert_eq!(file("src/lib.rs"), Some(real.join("src/lib.rs")));
+        assert_eq!(file("gone/lib.rs"), None);
+        assert_eq!(file("../outside/lib.rs"), None);
+        assert_eq!(file(outside.join("lib.rs").to_str().expect("words")), None);
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&outside, folder.join("link")).expect("a link");
+            assert_eq!(file("link/lib.rs"), None);
+        }
+    }
 }
