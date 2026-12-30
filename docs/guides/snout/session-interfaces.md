@@ -29,6 +29,10 @@ Type `/` for command completion or press Ctrl+P to search commands from the prom
 
 Open `/help` for a scrollable shortcut guide. In the composer, Alt+Enter or Shift+Enter inserts a newline. Ctrl+U and Ctrl+K cut to the start or end of the current line, Ctrl+Y inserts the cut text, Alt+B and Alt+F move by word, and Ctrl+_ undoes the previous edit. Ctrl+G opens the draft in `$VISUAL` or `$EDITOR`. Use ↑ to recall recent prompts from this workspace after restart.
 
+Start a draft with `!` to run a command in your own shell: `!git status` runs in the workspace and shows its output in the conversation. It runs with your permissions, outside Snout's sandbox and approvals, and the agent doesn't see the command or its output. It works during a turn. Esc stops the command, and a second Esc hangs up on one that ignores it. Commands that ask for input need a terminal.
+
+`!#` opens that terminal beside the conversation, and `!# cargo test` runs a command in it. Every key goes to the shell except Ctrl+/, which moves between the terminal and the conversation, and Shift+PgUp/PgDn, which scroll. If Snout asks for an approval while you type there, the pane says so and your keys stay with the shell until you press Ctrl+/. `exit` or a click on **×** closes the terminal, and quitting Snout closes it too.
+
 On Unix, Ctrl+Z suspends Snout and `fg` resumes the TUI. Start `snout tui --no-mouse` to leave text selection and mouse events to the terminal. Keyboard scrolling and tool disclosure are available in either mode.
 
 The terminal tab title follows the session name and indicates active turns and pending approvals. Start `snout tui --notify` to ring the terminal bell when a turn ends or an approval arrives while the terminal is unfocused. This uses terminal focus reporting.

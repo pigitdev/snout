@@ -63,7 +63,9 @@ impl App<'_> {
             Event::Paste(mut text) => {
                 self.quit_deadline = None;
                 self.menu_pointer.reset();
-                if self.permissions.is_empty() {
+                if self.in_terminal() {
+                    self.plans.paste(&text);
+                } else if self.permissions.is_empty() {
                     if matches!(self.panel, Panel::Compose) && self.plans.paste(&text) {
                         // The pane's own line took it.
                     } else if matches!(self.panel, Panel::Compose) {
@@ -364,6 +366,10 @@ impl App<'_> {
         if !control_c {
             self.quit_deadline = None;
         }
+        if self.in_terminal() {
+            self.terminal_key(key);
+            return Ok(false);
+        }
         if let Some(permission) = self.permissions.front_mut() {
             permission.reset_pointer();
             if let Some(decision) = permission.key(key) {
@@ -387,6 +393,9 @@ impl App<'_> {
 
         let key = if control_c {
             if matches!(self.panel, Panel::Compose) && !self.slash_open() {
+                if self.stop_shell_run() {
+                    return Ok(false);
+                }
                 if confirm_quit(&mut self.quit_deadline, Instant::now()) {
                     return Ok(true);
                 }
@@ -479,6 +488,15 @@ impl App<'_> {
             }
         }
 
+        // The command came last, so esc stops it before the turn.
+        if Action::Interrupt.matches(key)
+            && key.kind == KeyEventKind::Press
+            && matches!(self.panel, Panel::Compose)
+            && !self.slash_open()
+            && self.stop_shell_run()
+        {
+            return Ok(false);
+        }
         if Action::Interrupt.matches(key)
             && self.is_turn()
             && matches!(self.panel, Panel::Compose)

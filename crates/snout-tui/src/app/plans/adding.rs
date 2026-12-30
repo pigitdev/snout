@@ -98,6 +98,9 @@ impl PlanPane {
 
     /// Text pasted into the line, as one line. `false` when it isn't open.
     pub(crate) fn paste(&mut self, text: &str) -> bool {
+        if self.terminal_paste(text) {
+            return true;
+        }
         if self.focused && self.paste_reply(text) {
             return true;
         }

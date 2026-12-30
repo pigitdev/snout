@@ -28,7 +28,10 @@ use self::diff::FileDiff;
 use self::markdown::MarkdownStreamCollector;
 use self::plan_card::PlanCard;
 pub(crate) use self::plan_card::{ButtonAt, PlanButton};
+use self::shell_run::ShellRow;
+pub(crate) use self::shell_run::{FOLDED_ROWS, ShellOutcome};
 use self::viewport::{RowBlock, Viewport};
+use crate::pty::ScreenRow;
 
 pub(crate) mod diff;
 pub(crate) mod fields;
@@ -38,6 +41,7 @@ pub(crate) mod pager;
 mod pager_text;
 mod plan_card;
 mod shell;
+mod shell_run;
 mod ship_card;
 mod test_card;
 mod tool;
@@ -229,6 +233,8 @@ enum Entry {
     },
     /// A revision of a plan draft, from `plan.write` (board 21).
     PlanCard(Box<PlanCard>),
+    /// A command the person ran with `!`.
+    Shell(Box<ShellRow>),
 }
 
 /// An attachment a sent message keeps, for the row under its text.
@@ -244,6 +250,7 @@ impl Entry {
             Self::Tool { id, expanded, .. } | Self::Notice { id, expanded, .. } => {
                 Some((id, expanded))
             }
+            Self::Shell(run) => Some((&run.id, &mut run.expanded)),
             _ => None,
         }
     }
@@ -277,7 +284,8 @@ impl Transcript {
                 | Entry::PlanDrafted { .. }
                 | Entry::Recipes(_)
                 | Entry::Ship { .. }
-                | Entry::PlanCard(_) => {}
+                | Entry::PlanCard(_)
+                | Entry::Shell(_) => {}
             }
         }
     }
@@ -437,6 +445,46 @@ impl Transcript {
             self.invalidate(self.entries.len() - 1);
         } else {
             self.push(Entry::Recipes(summary));
+        }
+    }
+
+    /// The person ran `command` with `!`. Its output goes to the id.
+    pub fn shell_started(&mut self, command: &str) -> String {
+        self.finish();
+        let id = format!("shell-{}", self.first_entry + self.entries.len());
+        self.push(Entry::Shell(Box::new(ShellRow::new(id.clone(), command))));
+        id
+    }
+
+    /// The last rows a running command wrote, with `above` more over them.
+    pub fn shell_output(&mut self, id: &str, rows: Vec<ScreenRow>, above: usize) {
+        self.change_shell(id, |run| run.show(rows, above));
+    }
+
+    /// All that a command wrote, or its end when `dropped`, and how it went.
+    pub fn shell_finished(
+        &mut self,
+        id: &str,
+        rows: Vec<ScreenRow>,
+        dropped: bool,
+        outcome: ShellOutcome,
+    ) {
+        self.change_shell(id, |run| run.finish(rows, dropped, outcome));
+    }
+
+    fn change_shell(&mut self, id: &str, change: impl FnOnce(&mut ShellRow)) {
+        let found =
+            self.entries
+                .iter_mut()
+                .enumerate()
+                .rev()
+                .find_map(|(index, entry)| match entry {
+                    Entry::Shell(run) if run.id == id => Some((index, run)),
+                    _ => None,
+                });
+        if let Some((index, run)) = found {
+            change(run);
+            self.invalidate(index);
         }
     }
 
@@ -1208,6 +1256,31 @@ impl Transcript {
                         }));
                         out.extend(lines);
                     }
+                    Entry::Shell(run) => {
+                        let focused = !detailed && self.focused.as_ref() == Some(&run.id);
+                        let row = out.len();
+                        if focused {
+                            focused_row = Some(row);
+                        }
+                        let open = detailed || run.expanded;
+                        let (lines, row_copies) = run.rows(width, focused, open);
+                        copies.resize(row, RowCopy::default());
+                        copies.extend(row_copies);
+                        out.extend(lines);
+                        let expandable = run.expandable();
+                        let disclosure = (!detailed && expandable).then(|| {
+                            let row = out.len();
+                            out.push(details_label(open));
+                            row
+                        });
+                        tools.push(ToolRow {
+                            row,
+                            end: out.len(),
+                            started: None,
+                            expandable: expandable.then(|| run.id.clone()),
+                            disclosure,
+                        });
+                    }
                     Entry::Tool {
                         id,
                         parent,
@@ -1379,6 +1452,10 @@ impl Transcript {
                 activities.push((index, id.clone()));
             } else if let Entry::Notice { id, .. } = &entries[index] {
                 activities.push((index, id.clone()));
+            } else if let Entry::Shell(run) = &entries[index]
+                && run.expandable()
+            {
+                activities.push((index, run.id.clone()));
             }
             index = activity_end(entries, index);
         }

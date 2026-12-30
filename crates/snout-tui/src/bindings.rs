@@ -217,7 +217,7 @@ const BINDINGS: &[Binding] = &[
         "Session",
         TogglePane,
         "Ctrl+/",
-        "Switch focus between the conversation and the plan pane",
+        "Switch focus between the conversation and the side pane",
         &[
             (Char('/'), CTRL),
             (Char('/'), CTRL_SHIFT),
@@ -285,6 +285,18 @@ pub(crate) fn help_lines() -> Vec<Line<'static>> {
         lines.push(Line::from(vec![
             Span::styled(format!("  {:<17}", binding.label), surface::accent()),
             Span::raw(binding.description),
+        ]));
+    }
+    lines.push(Line::default());
+    lines.push(Line::styled("Shell", surface::accent()));
+    for (typed, description) in [
+        ("!‹command›", "Run a command here; the agent doesn't see it"),
+        ("!#", "Open a terminal beside the conversation"),
+        ("!# ‹command›", "Run a command in that terminal"),
+    ] {
+        lines.push(Line::from(vec![
+            Span::styled(format!("  {typed:<17}"), surface::accent()),
+            Span::raw(description),
         ]));
     }
     lines

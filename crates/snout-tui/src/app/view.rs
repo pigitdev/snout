@@ -70,7 +70,10 @@ fn draw_themed(frame: &mut Frame<'_>, app: &mut App<'_>, links: &mut Links) {
         return;
     }
     let modal = !matches!(app.panel, Panel::Compose) || !app.permissions.is_empty();
-    let pane_layout = if modal {
+    // The terminal stays in view, and keeps its keys, while an approval waits.
+    let in_terminal = app.in_terminal();
+    app.plans.approval_waits = in_terminal && !app.permissions.is_empty();
+    let pane_layout = if modal && !in_terminal {
         PaneLayout::MainOnly(area)
     } else {
         PaneLayout::compute(

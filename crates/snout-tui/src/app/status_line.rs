@@ -9,6 +9,7 @@ use ratatui::{
 };
 
 use super::plans::{PlanCounts, plan_glyph_style};
+use super::shell::{ShellLine, shell_line};
 use super::workflows::StatusField;
 use super::{App, Panel};
 use crate::acp::Client;
@@ -648,6 +649,20 @@ fn footer_keys(app: &App<'_>) -> (Keys, bool) {
         );
     }
     let composing = matches!(app.panel, Panel::Compose) && app.permissions.is_empty();
+    if composing && let Some(line) = shell_line(app.composer.text()) {
+        let keys = match line {
+            ShellLine::Terminal(_) => Keys::new(&[("⏎", "open a terminal beside")]),
+            ShellLine::Run(_) => Keys::new(&[
+                ("⏎", "run it in your shell"),
+                ("!#", "terminal"),
+                ("", "the agent doesn't see it"),
+            ]),
+        };
+        return (keys, false);
+    }
+    if composing && app.shell_run.is_some() {
+        return (Keys::new(&[("esc", "stop the command")]), true);
+    }
     if composing && (app.is_turn() || !app.followups.queued.is_empty()) {
         let queue = &app.followups;
         let mut keys = Vec::new();
@@ -703,7 +718,9 @@ fn footer_keys(app: &App<'_>) -> (Keys, bool) {
         );
     }
     if app.plans.open && !app.plans.focused {
-        let plan_label = if app.plans.is_drafting() {
+        let plan_label = if app.plans.shows_terminal() {
+            "terminal"
+        } else if app.plans.is_drafting() {
             "plan (drafting)"
         } else {
             "plan"

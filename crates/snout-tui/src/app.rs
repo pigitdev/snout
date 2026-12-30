@@ -68,6 +68,7 @@ mod pointer;
 mod search;
 mod selecting;
 pub(crate) mod sessions;
+mod shell;
 mod shipping;
 pub(crate) mod status;
 mod status_line;
@@ -350,9 +351,11 @@ async fn run_observed(
     let mut model_notice_tick = tokio::time::interval(Duration::from_secs(2));
     model_notice_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
-        let mention = matches!(app.panel, Panel::Compose)
-            .then(|| app.composer.file_mention().map(|(_, query)| query))
-            .flatten();
+        let mention = (matches!(app.panel, Panel::Compose)
+            && shell::shell_line(app.composer.text()).is_none())
+        // An @ in a shell command names no file to attach.
+        .then(|| app.composer.file_mention().map(|(_, query)| query))
+        .flatten();
         app.mentions.update(&app.options.workspace, mention);
         if std::mem::take(&mut app.clear_screen) {
             screen.clear()?;
@@ -385,6 +388,7 @@ async fn run_observed(
             event = input.next() => match event.transpose()? {
                 Some(Event::Key(key)) if key.kind == KeyEventKind::Press
                     && Action::Editor.matches(key)
+                    && !app.in_terminal()
                     && matches!(app.panel, Panel::Compose) && app.permissions.is_empty() => {
                     app.composer.finish_paste();
                     let draft = app.composer.text().to_owned();
@@ -402,7 +406,8 @@ async fn run_observed(
                 },
                 #[cfg(unix)]
                 Some(Event::Key(key)) if key.kind == KeyEventKind::Press
-                    && Action::Suspend.matches(key) => {
+                    && Action::Suspend.matches(key)
+                    && !app.in_terminal() => {
                     drop(input);
                     let suspended = screen.with_cooked_terminal(|| {
                         signal_hook::low_level::raise(signal_hook::consts::SIGTSTP)?;
@@ -477,6 +482,18 @@ async fn run_observed(
                     None => pending().await,
                 }
             } => app.mentions.loaded(scanned.unwrap_or_default()),
+            exit = async {
+                match app.plans.terminal.as_mut() {
+                    Some(terminal) => terminal.next().await,
+                    None => pending().await,
+                }
+            } => app.terminal_event(exit),
+            exit = async {
+                match app.shell_run.as_mut() {
+                    Some(run) => run.pty.next().await,
+                    None => pending().await,
+                }
+            } => app.shell_run_event(exit),
             copied = app.clipboard.next(), if app.clipboard.is_copying() => app.copied(copied),
             // A selection drag held past an edge scrolls a row a frame.
             () = tokio::time::sleep(status::FRAME_INTERVAL), if app.edge_scrolling() => {
@@ -775,6 +792,10 @@ struct App<'a> {
     request: Option<(u64, RequestKind)>,
     /// Setting or clearing the goal, until Snout answers.
     goal_request: Option<u64>,
+    /// The shell that `!` runs in.
+    shell: crate::pty::Shell,
+    /// The command `!` started, while it runs.
+    shell_run: Option<shell::ShellRun>,
     /// Planning on or off, or starting the draft, until Snout answers.
     planning_request: Option<(u64, planning::PlanningAsk)>,
     welcome_request: Option<u64>,
@@ -910,6 +931,8 @@ impl<'a> App<'a> {
             connect,
             on_config,
             client: None,
+            shell: crate::pty::Shell::of_user(),
+            shell_run: None,
             composer: Composer::default(),
             mentions: mentions::Mentions::default(),
             machine_checks: machine_checks::MachineChecks::default(),
@@ -988,6 +1011,8 @@ impl<'a> App<'a> {
                 transcript.end_turn(false);
                 self.switch_follow_ups(&client.session);
                 self.transcript = transcript;
+                // Its output has nowhere to show now.
+                self.shell_run = None;
                 self.welcome_request = if self.transcript.is_empty() {
                     client
                         .list_sessions(&self.options.workspace, None)
@@ -1734,6 +1759,10 @@ impl<'a> App<'a> {
         }
         if Action::Queue.matches(key) && key.kind == KeyEventKind::Press && self.is_turn() {
             self.composer.key(key, false);
+            if shell::shell_line(self.composer.text()).is_some() {
+                self.flash("A command can't wait in the queue · ⏎ runs it now");
+                return Ok(false);
+            }
             self.enqueue_draft();
             return Ok(false);
         }
@@ -1765,8 +1794,15 @@ impl<'a> App<'a> {
         ) {
             self.slash_hidden = false;
         }
-        let allow_submit = self.request.is_none() || self.is_turn();
+        // What runs in the shell doesn't wait for the agent.
+        let allow_submit = self.request.is_none()
+            || self.is_turn()
+            || shell::shell_line(self.composer.text()).is_some();
         if let Some(prompt) = self.composer.key(key, allow_submit) {
+            if let Some(line) = shell::shell_line(&prompt) {
+                self.run_shell_line(&prompt, line);
+                return Ok(false);
+            }
             if self.is_turn() {
                 self.steer_turn(prompt).await;
                 return Ok(false);

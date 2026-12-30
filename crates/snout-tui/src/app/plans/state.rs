@@ -65,6 +65,8 @@ pub(crate) enum PaneTab {
     Ship(super::ships::ShipTab),
     /// Every ship of this workspace.
     Ships { selected: usize },
+    /// The person's shell, in [`PlanPane::terminal`].
+    Terminal,
 }
 
 /// Outcome of handling a key while the side pane has focus.
@@ -122,6 +124,8 @@ pub(crate) enum PlanKeyAction {
 pub(crate) enum Confirm {
     Stop(String),
     Delete(String),
+    /// Close the terminal with something running in it.
+    CloseTerminal,
 }
 
 /// State of the side pane holding the plan list, drafting view, and open plan tabs.
@@ -143,6 +147,10 @@ pub(crate) struct PlanPane {
     pub ships: super::ships::ShipBook,
     /// Requests to delete a plan, by the plan they delete.
     pub delete_requests: Vec<(u64, String)>,
+    /// The terminal, while its tab is open.
+    pub terminal: Option<crate::pty::Pty>,
+    /// An approval waits while the terminal has the keys.
+    pub approval_waits: bool,
     /// A key that waits to be pressed again.
     pub confirm: Option<Confirm>,
     /// A plan that began waiting on the person while they were elsewhere:
@@ -237,7 +245,10 @@ impl PlanPane {
                 PaneTab::Recipes { file, .. } => {
                     *file = super::recipes::RecipesFile::load(workspace);
                 }
-                PaneTab::Drafting { .. } | PaneTab::Ship(_) | PaneTab::Ships { .. } => {}
+                PaneTab::Drafting { .. }
+                | PaneTab::Ship(_)
+                | PaneTab::Ships { .. }
+                | PaneTab::Terminal => {}
             }
         }
     }
@@ -324,7 +335,8 @@ impl PlanPane {
                 self.tabs.iter().position(|tab| match (tab, &active) {
                     (PaneTab::List { .. }, PaneTab::List { .. })
                     | (PaneTab::Recipes { .. }, PaneTab::Recipes { .. })
-                    | (PaneTab::Ships { .. }, PaneTab::Ships { .. }) => true,
+                    | (PaneTab::Ships { .. }, PaneTab::Ships { .. })
+                    | (PaneTab::Terminal, PaneTab::Terminal) => true,
                     (PaneTab::Ship(a), PaneTab::Ship(b)) => a.id == b.id,
                     (PaneTab::Plan { slug: a, .. }, PaneTab::Plan { slug: b, .. }) => a == b,
                     _ => false,
@@ -396,6 +408,9 @@ impl PlanPane {
     }
 
     pub(crate) fn scroll_active(&mut self, delta: isize) {
+        if self.shows_terminal() {
+            return self.terminal_wheel(delta);
+        }
         if let Some(
             PaneTab::Plan { scroll, .. }
             | PaneTab::Recipes { scroll, .. }
@@ -479,6 +494,7 @@ impl PlanPane {
         }
 
         match self.tabs.get_mut(self.active_tab) {
+            Some(PaneTab::Terminal) => self.terminal_click(key.code, armed, workspace),
             Some(PaneTab::Recipes { .. }) if plain => self.recipes_key(key, workspace),
             Some(PaneTab::Ship(_)) if plain => self.ship_key(key, armed),
             Some(PaneTab::Ships { .. }) if plain => self.ships_key(key),

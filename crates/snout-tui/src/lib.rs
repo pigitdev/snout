@@ -11,6 +11,7 @@ mod composer;
 mod launcher;
 mod machines;
 mod mark;
+mod pty;
 mod selection;
 mod surface;
 mod terminal;
