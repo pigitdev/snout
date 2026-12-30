@@ -224,6 +224,7 @@ The same checker serves both levels. It reads different evidence at each.
 | `/plan ‹words›` | Planning, as in flow 3. |
 | `/start`, ▸ Start | Kicks off the draft's goal, here or on the plan. It is refused while the session holds a goal. |
 | `/plan off` | Leaves planning; the draft stays in the list. |
+| `/plan clear` | Puts away the plan this session holds: stops the plan carrying the goal and clears the goal, or leaves planning. The plan stays in the list. |
 | `/plan` | The plan list, unchanged. |
 
 ## The plan file

@@ -2062,6 +2062,7 @@ impl<'a> App<'a> {
             BuiltIn::Plan if args.is_empty() => {
                 self.plans.open_list(&self.options.workspace);
             }
+            BuiltIn::Plan if args.eq_ignore_ascii_case("clear") => self.clear_plan().await?,
             BuiltIn::Goal => self.goal_command(args).await?,
             BuiltIn::Recipes => self.show_recipes(),
             BuiltIn::Test => self.test_command(args).await?,
