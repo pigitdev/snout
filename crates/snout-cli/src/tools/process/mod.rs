@@ -15,6 +15,7 @@ mod auto;
 mod cgroup;
 mod common;
 mod egress_shim;
+mod escalate;
 mod git_writes;
 mod handle;
 mod machine;
@@ -31,6 +32,8 @@ pub(crate) use machine::shown_output;
 // same confined way `process` does instead of reinventing the sandbox.
 pub(crate) use common::{prepare_command, shutdown_child, signal_group};
 pub use egress_shim::run_egress_shim;
+pub use escalate::{CommandRules, Escalation, SandboxPermissions};
+pub(crate) use escalate::{Escalated, escalation};
 pub use handle::{
     PROCESS_KILL_TOOL_ID, PROCESS_READ_TOOL_ID, PROCESS_SPAWN_TOOL_ID, PROCESS_WRITE_TOOL_ID,
     ProcessKillInput, ProcessKillOutput, ProcessKillTool, ProcessReadInput, ProcessReadOutput,

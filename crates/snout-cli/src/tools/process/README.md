@@ -73,6 +73,13 @@ Tools configured to write elsewhere need their folder here. Cargo's
 move it. When a run fails with a permission error, its result carries a
 `sandbox_note` that names the writable folders and these keys.
 
+A call with `sandbox_permissions: "require_escalated"` and a `justification` asks
+the person to run it outside the sandbox (`escalate.rs`). The host signs a call
+once it was allowed; without that signature the tool refuses it. An allowed
+command gets the person's environment without Snout's provider keys.
+`process.spawn` can't leave the sandbox: what is written to a running shell later
+wouldn't be reviewed.
+
 `process.run` is the only id in `default_process_tool_ids()`; the long-running
 handle tools are opt-in because they hold state across calls.
 

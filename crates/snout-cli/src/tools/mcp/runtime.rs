@@ -336,7 +336,7 @@ impl McpRuntime {
             detail["arguments"] = args.clone();
         }
         match approver.approve(request.with_detail(detail)).await {
-            ApprovalDecision::Approved => {
+            ApprovalDecision::Approved | ApprovalDecision::ApprovedAlways => {
                 self.ready_connection_as(server, principal).await?;
                 if self.pins().approve_if_current(server, tool_name, pin_hash) {
                     observer.approval(server, tool_name);

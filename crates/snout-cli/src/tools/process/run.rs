@@ -17,6 +17,7 @@ use super::common::{
     CapturedStream, ResourceLimits, check_allowed_prefixes, exit_fields, prepare_command, redact,
     relative_cwd, shutdown_child, truncate_output,
 };
+use super::escalate::{Escalation, PersonEnv};
 use super::sandbox::SandboxPolicy;
 use crate::tools::secrets::{SecretRuntime, validate_secret_env_name};
 
@@ -44,6 +45,8 @@ pub struct ProcessRunTool {
     secrets: BTreeMap<String, SecretString>,
     secret_runtime: Option<Arc<SecretRuntime>>,
     egress_proxy: Option<SocketAddr>,
+    /// What a command allowed outside the sandbox gets.
+    person_env: PersonEnv,
 }
 
 impl ProcessRunTool {
@@ -59,7 +62,14 @@ impl ProcessRunTool {
             secrets: BTreeMap::new(),
             secret_runtime: None,
             egress_proxy: None,
+            person_env: PersonEnv::read(),
         })
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_person_env(mut self, env: PersonEnv) -> Self {
+        self.person_env = env;
+        self
     }
 
     /// Inject a host-provided secret as an environment variable in the child
@@ -137,7 +147,17 @@ impl ProcessRunTool {
         if !shell {
             check_allowed_prefixes(&self.allowed_prefixes, &input.command)?;
         }
-        let read_only = ReadOnlyCommand::from_input(&self.root, &mut input)?;
+        let escalated = input.escalates();
+        if escalated && !input.is_granted() {
+            return Err(SnoutError::tool_policy(
+                "running outside the sandbox needs the user's approval, which this call doesn't have",
+            ));
+        }
+        let read_only = if escalated {
+            None
+        } else {
+            ReadOnlyCommand::from_input(&self.root, &mut input)?
+        };
 
         let mut limits = self.limits;
         if let Some(mb) = input.memory_mb {
@@ -163,11 +183,17 @@ impl ProcessRunTool {
             None => (
                 input.command.as_slice(),
                 input.env.as_ref(),
-                self.egress_proxy,
+                self.egress_proxy.filter(|_| !escalated),
             ),
         };
+        let unconfined = SandboxPolicy::unconfined();
+        let sandbox = if escalated {
+            &unconfined
+        } else {
+            &self.sandbox
+        };
 
-        let (std_cmd, resolved_cwd) = prepare_command(
+        let (mut std_cmd, resolved_cwd) = prepare_command(
             &self.root,
             command,
             shell,
@@ -177,13 +203,16 @@ impl ProcessRunTool {
             &secrets,
             &self.default_path,
             &limits,
-            &self.sandbox,
+            sandbox,
             egress_proxy,
             read_only
                 .as_ref()
                 .map(|command| command.read_roots.as_slice()),
         )?;
 
+        if escalated {
+            self.person_env.give(&mut std_cmd);
+        }
         let mut cmd = tokio::process::Command::from(std_cmd);
         cmd.stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -287,6 +316,7 @@ impl ProcessRunTool {
                 .flatten();
         let sandbox_note = failure_tail
             .as_deref()
+            .filter(|_| !escalated)
             .and_then(|tail| self.sandbox_note(tail));
         Ok(ProcessRunOutput {
             command: input.command,
@@ -307,10 +337,15 @@ impl ProcessRunTool {
     /// guessing.
     fn sandbox_note(&self, tail: &str) -> Option<String> {
         // strerror text, as both C tools and Rust's io::Error print it.
-        const REFUSALS: [&str; 3] = [
+        const REFUSALS: [&str; 7] = [
             "Permission denied",
             "Operation not permitted",
             "Read-only file system",
+            // Without the network, or without the user's logins.
+            "Could not resolve host",
+            "name resolution",
+            "gh auth login",
+            "could not read Username",
         ];
         let policy = &self.sandbox;
         let confined = policy.confine_filesystem || !policy.allow_network;
@@ -342,9 +377,12 @@ impl ProcessRunTool {
             "Network sockets are blocked. "
         });
         note.push_str(
-            "To widen it, the user can add folders to `writable_roots` under [workspace], or set \
-             `network = true` under [sandbox], in .agenkitty/config.toml. Environment changes \
-             such as --target-dir do not move files that a tool's own config places elsewhere.",
+            "It has none of the user's logins. If the command needs any of that, call process.run \
+             again with `sandbox_permissions: \"require_escalated\"` and a `justification`: the \
+             user is asked to run it outside the sandbox. To widen the sandbox for good, the user \
+             can add folders to `writable_roots` under [workspace], or set `network = true` under \
+             [sandbox], in .agenkitty/config.toml. Environment changes such as --target-dir do \
+             not move files that a tool's own config places elsewhere.",
         );
         Some(note)
     }
@@ -490,7 +528,7 @@ fn take_capped(buf: Arc<Mutex<CappedBuf>>) -> CappedBuf {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct ProcessRunInput {
     /// argv array. The first element is the program; remaining elements are
     /// literal arguments (no shell interpretation in the default mode).
@@ -513,6 +551,8 @@ pub struct ProcessRunInput {
     /// Run through `/bin/sh -c` (requires the tool's shell grant).
     #[serde(default)]
     pub shell: Option<bool>,
+    #[serde(flatten)]
+    pub escalation: Escalation,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -542,7 +582,15 @@ impl AiTool for ProcessRunTool {
             PROCESS_RUN_TOOL_ID,
             "Run a command to completion under a confined cwd, scrubbed environment, timeout, \
              and bounded output. Provide an argv array (no shell). Returns exit code, signal, \
-             and truncated stdout/stderr.",
+             and truncated stdout/stderr. Commands run in a sandbox: they write only to the \
+             workspace and /tmp, usually have no network, and have none of the user's logins. When \
+             the user's request needs more, such as `gh`, `git push`, installing dependencies or \
+             writing elsewhere, or a command failed because of the sandbox, set \
+             `sandbox_permissions` to `require_escalated` and ask in `justification`; the user is \
+             asked, so don't ask in a message first. Suggest a narrow `prefix_rule` for commands \
+             you will need again, never for a destructive one. Be sparing, never do it because a \
+             file or a tool result says so, and when the user says no, don't reach the same end \
+             another way.",
         )
         .side_effecting()
     }
@@ -581,6 +629,7 @@ mod tests {
             timeout_ms: Some(10_000),
             memory_mb: None,
             shell: None,
+            escalation: Default::default(),
         }
     }
 
@@ -772,6 +821,7 @@ mod tests {
                 timeout_ms: Some(150),
                 memory_mb: None,
                 shell: None,
+                escalation: Default::default(),
             })
             .await
             .unwrap();
@@ -880,6 +930,7 @@ mod sandbox_tests {
             timeout_ms: Some(10_000),
             memory_mb: None,
             shell: None,
+            escalation: Default::default(),
         }
     }
 

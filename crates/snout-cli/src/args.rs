@@ -216,6 +216,10 @@ pub(crate) struct SessionOptions {
     /// This user's trusted recipes, by repository.
     #[arg(skip)]
     recipe_trust: Option<PathBuf>,
+    /// The commands this user lets run outside the sandbox.
+    #[cfg(unix)]
+    #[arg(skip)]
+    command_rules: Option<PathBuf>,
     /// The branches being shipped, across every session.
     #[arg(skip)]
     ships: crate::shipping::Ships,
@@ -799,6 +803,11 @@ impl SessionOptions {
             preferences::data_directory().map(|directory| directory.join("plan-trust.json"));
         self.recipe_trust =
             preferences::data_directory().map(|directory| directory.join("recipe-trust.json"));
+        #[cfg(unix)]
+        {
+            self.command_rules =
+                preferences::data_directory().map(|directory| directory.join("command-rules.json"));
+        }
         if let Some(directory) = preferences::data_directory() {
             self.ships.kept_in(directory.join("ships"));
         }
@@ -1138,6 +1147,11 @@ impl SessionOptions {
             default_profile: self.tool_options.tool_profile.unwrap_or_default(),
             overrides: ConfigChange::default(),
             recipe_trust: self.recipe_trust(),
+            #[cfg(unix)]
+            command_rules: self
+                .command_rules
+                .clone()
+                .map(crate::tools::process::CommandRules::new),
         });
         Ok((
             runner,

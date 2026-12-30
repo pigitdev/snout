@@ -15,6 +15,13 @@ use crate::tools::session::redact_json;
 /// simply holds the one call that asked.
 pub trait ToolApprover: Send + Sync {
     fn approve<'a>(&'a self, request: ApprovalRequest) -> BoxFuture<'a, ApprovalDecision>;
+
+    /// Whether the person's standing rules for commands outside the sandbox
+    /// hold here. They were given in a conversation, so work that goes on
+    /// without the person asks each time.
+    fn follows_rules(&self) -> bool {
+        true
+    }
 }
 
 /// The reason used when no approver is installed (headless run): Ask fails
@@ -28,10 +35,19 @@ pub fn no_approver_reason(reason: &str) -> String {
 /// `--yes` flag) to run write/command/`Ask`-class tools in CI or a piped
 /// invocation where no operator can answer a prompt. It must never be the
 /// default; installing it means the caller has accepted running unattended.
+/// That covers the sandbox and not what is outside it, so it refuses a request
+/// to leave the sandbox.
 pub struct AutoApprover;
 
 impl ToolApprover for AutoApprover {
     fn approve<'a>(&'a self, request: ApprovalRequest) -> BoxFuture<'a, ApprovalDecision> {
+        if request.unsandboxed {
+            return Box::pin(async {
+                ApprovalDecision::denied(
+                    "--yes doesn't let commands leave the sandbox; a person has to allow that",
+                )
+            });
+        }
         // The request still routes through here (and is auditable), it is just
         // answered "approved" without a human.
         tracing::info!(
@@ -128,5 +144,7 @@ mod tests {
             .approve(ApprovalRequest::new("fs.write", "headless run"))
             .await;
         assert!(decision.is_approved());
+        let outside = ApprovalRequest::new("process.run", "headless run").outside_sandbox(None);
+        assert!(!AutoApprover.approve(outside).await.is_approved());
     }
 }

@@ -9,6 +9,8 @@ use serde_json::Value;
 use snout_agent::ship::{CheckState, PullLink};
 use tokio::io::AsyncWriteExt as _;
 
+use super::merge::{MergeMethod, MergeWays, OpenPull};
+
 /// What `gh` needs of the environment: where its login is, and the way out.
 const GH_ENV: [&str; 20] = [
     "PATH",
@@ -269,6 +271,111 @@ impl Gh {
         read_pull(&view, &inline)
     }
 
+    /// Pull request `number`, or the one of the branch checked out in `dir`.
+    pub(crate) async fn find_pull(&self, dir: &Path, number: Option<u64>) -> Result<OpenPull> {
+        let number = number.map(|number| number.to_string());
+        let mut args = vec!["pr", "view"];
+        args.extend(number.as_deref());
+        args.extend([
+            "--json",
+            "number,url,title,isDraft,state,headRefName,headRefOid,baseRefName,\
+             reviewDecision,mergeable,statusCheckRollup",
+        ]);
+        let view = self.json(dir, &args).await?;
+        let checks = view["statusCheckRollup"].as_array();
+        let pull = OpenPull {
+            link: link(&view).context("gh didn't say which pull request this is")?,
+            title: text(&view, "title"),
+            branch: text(&view, "headRefName"),
+            base: text(&view, "baseRefName"),
+            head: text(&view, "headRefOid"),
+            state: text(&view, "state"),
+            conflicts: view["mergeable"] == "CONFLICTING",
+            approved: approved(&view),
+            checks: checks.into_iter().flatten().map(check).collect(),
+        };
+        if pull.head.is_empty() || pull.base.is_empty() {
+            bail!("gh didn't say what the pull request would merge");
+        }
+        Ok(pull)
+    }
+
+    /// How the repository of `pull` may be merged into.
+    pub(crate) async fn merge_ways(&self, dir: &Path, pull: &PullLink) -> Result<MergeWays> {
+        let (repository, _) = pull
+            .url
+            .split_once("/pull/")
+            .context("gh didn't say which repository this is")?;
+        let view = self
+            .json(
+                dir,
+                &[
+                    "repo",
+                    "view",
+                    repository,
+                    "--json",
+                    "mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed,\
+                     viewerDefaultMergeMethod",
+                ],
+            )
+            .await?;
+        Ok(MergeWays {
+            allowed: [
+                ("mergeCommitAllowed", MergeMethod::Merge),
+                ("squashMergeAllowed", MergeMethod::Squash),
+                ("rebaseMergeAllowed", MergeMethod::Rebase),
+            ]
+            .into_iter()
+            .filter(|(key, _)| view[*key] == true)
+            .map(|(_, method)| method)
+            .collect(),
+            usual: match view["viewerDefaultMergeMethod"].as_str() {
+                Some("MERGE") => Some(MergeMethod::Merge),
+                Some("SQUASH") => Some(MergeMethod::Squash),
+                Some("REBASE") => Some(MergeMethod::Rebase),
+                _ => None,
+            },
+        })
+    }
+
+    pub(crate) async fn make_ready(&self, dir: &Path, pull: &PullLink) -> Result<()> {
+        self.run(dir, &["pr", "ready", &pull.url], None)
+            .await
+            .map(drop)
+    }
+
+    /// Merge `pull` as long as `head` is its last commit. What GitHub
+    /// requires of the base branch still holds.
+    pub(crate) async fn merge_pull(
+        &self,
+        dir: &Path,
+        pull: &PullLink,
+        head: &str,
+        method: MergeMethod,
+    ) -> Result<()> {
+        self.run(
+            dir,
+            &[
+                "pr",
+                "merge",
+                &pull.url,
+                method.flag(),
+                "--match-head-commit",
+                head,
+            ],
+            None,
+        )
+        .await
+        .map(drop)
+    }
+
+    pub(crate) async fn pull_state(&self, dir: &Path, pull: &PullLink) -> Result<String> {
+        let view = self
+            .json(dir, &["pr", "view", &pull.url, "--json", "state"])
+            .await?;
+        Ok(text(&view, "state"))
+    }
+
     /// Whether the pull request is still open, or how it ended.
     pub(crate) async fn ending(&self, dir: &Path, number: u64) -> Result<(String, Option<String>)> {
         let view = self
@@ -359,6 +466,14 @@ fn link(value: &Value) -> Option<PullLink> {
     })
 }
 
+/// Nobody still has to approve it.
+fn approved(view: &Value) -> bool {
+    matches!(
+        view["reviewDecision"].as_str().unwrap_or_default(),
+        "" | "APPROVED"
+    )
+}
+
 fn trusted(association: &Value) -> bool {
     matches!(
         association.as_str(),
@@ -429,13 +544,12 @@ fn read_pull(view: &Value, inline: &str) -> Result<Pull> {
             .any(|ours| said.text.contains(ours))
             && (said.verdict.is_some() || !said.text.trim().is_empty())
     });
-    let decision = view["reviewDecision"].as_str().unwrap_or_default();
     Ok(Pull {
         link: link(view).context("gh didn't say which pull request this is")?,
         state: text(view, "state"),
         merged_by: login(&view["mergedBy"]),
         head: text(view, "headRefOid"),
-        approved: matches!(decision, "" | "APPROVED"),
+        approved: approved(view),
         conflicts: view["mergeable"] == "CONFLICTING",
         behind: view["mergeStateStatus"] == "BEHIND",
         mergeable: view["mergeable"] == "MERGEABLE",

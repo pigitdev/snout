@@ -11,7 +11,7 @@ the `ship` tool, and pushes it once the person says so. From then on Snout
 watches: a second reader reviews the change, real bugs are fixed, failing
 checks and reviewers are answered, and the base branch is merged in when it
 moves. The watch ends when somebody merges or closes the pull request. Snout
-never merges it.
+merges it only when the person asks, and allows it.
 
 ## The `ship` tool
 
@@ -42,6 +42,24 @@ says: `draft`, `ready` or `none`.
 - The pull request goes through the person's own `gh`. Snout keeps no token.
   Without `gh`, or off GitHub, the branch is pushed and the result says why
   there is no pull request.
+
+`action: ready` marks a draft ready for review, and `action: merge` merges the
+pull request, marking a draft ready on the way. Both take the pull request of
+the branch checked out, or the one whose number `pull` gives.
+
+- They always ask, as a push does, and the question offers no Always. It shows
+  the pull request, its commit, its checks and, for a merge, the base branch,
+  the method, a missing approval, and a checkout that is at another commit.
+- What the person allowed is sealed: another commit, base, method or draft
+  state asks again. GitHub refuses the merge if a commit arrives meanwhile.
+- `method` is `merge`, `squash` or `rebase`; unset, it is the repository's
+  usual one. A failed or running check doesn't stop the question. The person
+  decides, and GitHub's own rules for the base branch hold: Snout never uses
+  `--admin`.
+- They go through the person's own `gh`, which Snout runs outside the sandbox.
+  A command in the sandbox has no login. One the person lets out of it does,
+  and is asked about by itself.
+- The watch never merges.
 
 ## The watch
 

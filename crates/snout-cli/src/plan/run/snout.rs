@@ -274,6 +274,10 @@ struct AskingApprover {
 }
 
 impl ToolApprover for AskingApprover {
+    fn follows_rules(&self) -> bool {
+        false
+    }
+
     fn approve<'a>(&'a self, request: ApprovalRequest) -> BoxFuture<'a, ApprovalDecision> {
         Box::pin(async move {
             let mut detail = redact_text(&request.reason);
@@ -285,6 +289,9 @@ impl ToolApprover for AskingApprover {
                 title: match &self.machine {
                     Some(machine) if request.tool_id == MACHINE_RUN_TOOL_ID => {
                         format!("Asks to run a command on {machine}")
+                    }
+                    _ if request.unsandboxed => {
+                        "Asks to run a command outside the sandbox".to_owned()
                     }
                     _ => format!("Asks to use {}", redact_text(&request.tool_id)),
                 },

@@ -37,6 +37,9 @@ pub(crate) struct SessionSettings {
     pub overrides: ConfigChange,
     /// The recipes this user lets Snout run (RFC-130).
     pub recipe_trust: Option<crate::recipes::RecipeTrust>,
+    /// The commands this user lets run outside the sandbox.
+    #[cfg(unix)]
+    pub command_rules: Option<crate::tools::process::CommandRules>,
 }
 
 impl SessionSettings {

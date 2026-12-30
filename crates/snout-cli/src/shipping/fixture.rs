@@ -27,6 +27,12 @@ case "$1 $2" in
   "pr list") echo "[]" ;;
   "pr create") cat > "$FAKE/body"; echo "https://github.com/o/r/pull/7" ;;
   "pr view") sed "s/@HEAD@/$head/" "$FAKE/view.json" ;;
+  "repo view") cat "$FAKE/repo.json" ;;
+  "pr ready") ;;
+  "pr merge")
+    if [ -e "$FAKE/refuses" ]; then cat "$FAKE/refuses" >&2; exit 1; fi
+    sed 's/"OPEN"/"MERGED"/' "$FAKE/view.json" > "$FAKE/merged"
+    mv "$FAKE/merged" "$FAKE/view.json" ;;
   "pr comment") cat >> "$FAKE/replies" ;;
   "api --paginate") echo "[]" ;;
   "run view") echo "test_floor failed: 0 != 1" ;;
@@ -127,6 +133,7 @@ impl Fixture {
             "number": 7, "url": "https://github.com/o/r/pull/7", "isDraft": false,
             "state": "OPEN", "mergedBy": null, "headRefOid": "@HEAD@", "reviewDecision": "",
             "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN",
+            "title": "Do the work", "headRefName": "work", "baseRefName": "main",
             "statusCheckRollup": [], "comments": [], "reviews": [],
         });
         for (key, value) in changes.as_object().into_iter().flatten() {
@@ -136,6 +143,11 @@ impl Fixture {
         let next = self.root().join("view.next");
         std::fs::write(&next, view.to_string())?;
         Ok(std::fs::rename(next, self.root().join("view.json"))?)
+    }
+
+    /// Put a file where `gh` looks for its answers.
+    pub(super) fn tell(&self, name: &str, text: &str) -> Result<()> {
+        Ok(std::fs::write(self.root().join(name), text)?)
     }
 
     /// What was asked of `gh`, or what a file of its holds.

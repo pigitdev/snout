@@ -526,8 +526,27 @@ fn process_fields(input: &Value, workspace: &str) -> ToolFields {
         ));
     }
     fields.push(Field::new("in", Line::from(in_line)));
+    if input["sandbox_permissions"] == "require_escalated" {
+        fields.push(Field::new(
+            "runs",
+            Line::styled(
+                "outside the sandbox, with your files, network and logins",
+                surface::warning(),
+            ),
+        ));
+    }
     for (key, value) in input.as_object().into_iter().flatten() {
-        if matches!(key.as_str(), "command" | "cwd" | "shell") || value.is_null() {
+        if matches!(
+            key.as_str(),
+            "command"
+                | "cwd"
+                | "shell"
+                | "sandbox_permissions"
+                | "justification"
+                | "prefix_rule"
+                | "grant"
+        ) || value.is_null()
+        {
             continue;
         }
         fields.push(Field::rows(&field_name(key), value_rows(key, value)));

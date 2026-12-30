@@ -85,8 +85,8 @@ async fn a_push_always_asks_and_a_base_branch_never_goes_out() -> Result<()> {
     );
     let decide = |action: &str| {
         let call = ToolCall::new("1", SHIP_TOOL, json!({"action": action, "seal": "mine"}));
-        let (allows, root) = (&allows, &repo.workspace);
-        async move { gate(allows, Some(ToolProfile::Auto), root, None, &call).await }
+        let (allows, root, gh) = (&allows, &repo.workspace, repo.gh());
+        async move { gate(allows, Some(ToolProfile::Auto), root, None, &gh, &call).await }
     };
     let Gate::Run(args) = decide("commit").await else {
         panic!("this project lets commands run");

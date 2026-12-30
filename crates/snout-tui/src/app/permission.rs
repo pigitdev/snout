@@ -52,6 +52,8 @@ pub(super) struct Permission {
     input: Value,
     changes: Vec<FileDiff>,
     preview_unavailable: bool,
+    /// What "Always" allows from now on, by its first words.
+    rule: Option<String>,
     allow: Option<String>,
     allow_always: Option<String>,
     deny: Option<String>,
@@ -108,6 +110,9 @@ impl Permission {
                 .collect(),
             preview_unavailable: tool["_meta"]["io.github.pigitdev.snout/previewUnavailable"]
                 == true,
+            rule: tool["_meta"]["io.github.pigitdev.snout/commandRule"]
+                .as_str()
+                .map(safe_text),
             allow,
             allow_always: option("allow_always"),
             deny,
@@ -195,8 +200,13 @@ impl Permission {
 
     fn title(&self) -> &str {
         match self.tool.as_str() {
+            "process.run" if self.input["sandbox_permissions"] == "require_escalated" => {
+                "Run outside the sandbox"
+            }
             "process.run" => "Approve command",
             "ship" if self.input["action"] == "push" => "Push and open for review",
+            "ship" if self.input["action"] == "ready" => "Mark ready for review",
+            "ship" if self.input["action"] == "merge" => "Merge the pull request",
             "ship" => "Approve commit",
             tool if tool.starts_with("mcp.") => "Approve MCP tool",
             "web.search" | "research.start" | "research.status" => "Approve provider request",
@@ -223,6 +233,9 @@ impl Permission {
     fn label(&self, decision: Decision) -> String {
         match decision {
             Decision::Allow => "Allow once".to_owned(),
+            Decision::AllowAlways if let Some(rule) = &self.rule => {
+                format!("Always allow `{rule} …`")
+            }
             Decision::AllowAlways => format!("Always for this {}", self.scope()),
             Decision::Deny => "Deny".to_owned(),
             Decision::Cancel => "Stop the turn".to_owned(),
@@ -503,6 +516,31 @@ mod tests {
             })
             .collect();
         (buffer, rows)
+    }
+
+    #[test]
+    fn leaving_the_sandbox_says_so_and_names_what_always_allows() {
+        let frame = json!({"id":"approval-1", "params":{"toolCall":{
+            "toolCallId":"tool-1",
+            "title":"process.run: outside the sandbox: Do you want to merge #7?",
+            "rawInput":{"command":["gh", "pr", "merge", "7"],
+                "sandbox_permissions":"require_escalated"},
+            "_meta":{"io.github.pigitdev.snout/commandRule":"gh pr merge"}},
+            "options":[{"kind":"allow_once", "optionId":"allow"},
+                {"kind":"allow_always", "optionId":"always"},
+                {"kind":"reject_once", "optionId":"deny"}]}});
+        let mut dock = Permission::from_frame(&frame, Path::new("workspace")).unwrap();
+        let (_, rows) = screen(&mut dock, 100, 14, 1);
+        let screen = rows.join("\n");
+        for shown in [
+            "Run outside the sandbox",
+            "$ gh pr merge 7",
+            "outside the sandbox, with your files, network and logins",
+            "Do you want to merge #7?",
+            "Always allow `gh pr merge …`",
+        ] {
+            assert!(screen.contains(shown), "{shown}: {screen}");
+        }
     }
 
     #[test]
