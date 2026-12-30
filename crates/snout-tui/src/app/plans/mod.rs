@@ -21,6 +21,7 @@ mod runs;
 mod ships;
 mod state;
 mod store;
+mod terminal;
 #[cfg(test)]
 pub(super) mod tests;
 mod timeline;

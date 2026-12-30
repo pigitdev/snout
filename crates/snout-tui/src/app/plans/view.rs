@@ -191,6 +191,20 @@ pub(crate) fn render(
                 &mut hits,
             );
         }
+        Some(PaneTab::Terminal) => {
+            super::terminal::render_terminal(frame, pane, body_area);
+            render_footer(
+                frame,
+                FooterMode::Terminal {
+                    approval: pane.approval_waits,
+                },
+                pane.zoomed,
+                split,
+                main_busy,
+                footer_area,
+                &mut hits,
+            );
+        }
         Some(PaneTab::Ships { selected }) => {
             super::ships::render_ships(frame, &pane.ships, selected, body_area, &mut hits);
             render_footer(
@@ -450,6 +464,7 @@ fn render_tab_strip(frame: &mut Frame<'_>, pane: &PlanPane, area: Rect) -> Hits 
     let right_width: usize = right.iter().map(Span::width).sum();
 
     let glyph = match pane.active() {
+        Some(PaneTab::Terminal) => Span::styled("!", surface::accent()),
         Some(PaneTab::Recipes { .. }) => Span::styled("≡", super::recipes::recipes_glyph_style()),
         Some(PaneTab::Ship(_) | PaneTab::Ships { .. }) => {
             Span::styled("⇡", super::ships::glyph_style())
@@ -462,6 +477,7 @@ fn render_tab_strip(frame: &mut Frame<'_>, pane: &PlanPane, area: Rect) -> Hits 
         Some(PaneTab::Drafting { .. }) => "Drafting plan".to_owned(),
         Some(PaneTab::Recipes { .. }) => super::recipes::TAB_TITLE.to_owned(),
         Some(PaneTab::Ships { .. }) => "Ships".to_owned(),
+        Some(PaneTab::Terminal) => super::terminal::TAB_TITLE.to_owned(),
         Some(PaneTab::Ship(tab)) => pane.ship_title(tab),
         Some(PaneTab::Plan { entry, .. }) => safe_text(&entry.title),
     };
@@ -1340,6 +1356,11 @@ enum FooterMode {
     Recipes {
         missing: bool,
     },
+    /// The shell has the keys but `^/`.
+    Terminal {
+        /// An approval waits in the conversation.
+        approval: bool,
+    },
     /// The output of a task's eval, over the Run view.
     Eval,
     /// One of the run's agents, over its Run view.
@@ -1430,6 +1451,12 @@ fn render_footer(
             ]);
             keys
         }
+        FooterMode::Terminal { approval: true } => vec![("^/", "Snout needs your approval")],
+        FooterMode::Terminal { approval: false } => vec![
+            ("exit", "closes it"),
+            ("⇧PgUp", "scroll"),
+            ("^/", switch_label),
+        ],
         FooterMode::Ship(mut keys) => {
             if zoomed {
                 keys.push(("z", "back beside"));
