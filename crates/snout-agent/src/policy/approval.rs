@@ -20,6 +20,14 @@ pub struct ApprovalRequest {
     /// the MCP gate. Hosts must render it bounded + redacted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<Value>,
+    /// The call would run outside the sandbox. Only a person may allow that,
+    /// so a host that answers by itself refuses.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unsandboxed: bool,
+    /// The first words of the commands that [`ApprovalDecision::ApprovedAlways`]
+    /// allows from now on. Without them that answer isn't offered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule: Option<Vec<String>>,
 }
 
 impl ApprovalRequest {
@@ -29,7 +37,16 @@ impl ApprovalRequest {
             reason: reason.into(),
             call_id: None,
             detail: None,
+            unsandboxed: false,
+            rule: None,
         }
+    }
+
+    /// Ask to leave the sandbox, and maybe to allow `rule` for good.
+    pub fn outside_sandbox(mut self, rule: Option<Vec<String>>) -> Self {
+        self.unsandboxed = true;
+        self.rule = rule;
+        self
     }
 
     pub fn with_call_id(mut self, call_id: impl Into<String>) -> Self {
@@ -48,7 +65,11 @@ impl ApprovalRequest {
 #[serde(tag = "decision", rename_all = "snake_case")]
 pub enum ApprovalDecision {
     Approved,
-    Denied { reason: String },
+    /// Approved, with every later call the request's `rule` covers.
+    ApprovedAlways,
+    Denied {
+        reason: String,
+    },
 }
 
 impl ApprovalDecision {
@@ -59,6 +80,6 @@ impl ApprovalDecision {
     }
 
     pub fn is_approved(&self) -> bool {
-        matches!(self, Self::Approved)
+        matches!(self, Self::Approved | Self::ApprovedAlways)
     }
 }

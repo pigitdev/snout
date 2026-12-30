@@ -183,6 +183,8 @@ impl Runners for MockRunners {
             )?
             .with_session_settings(SessionSettings {
                 recipe_trust: None,
+                #[cfg(unix)]
+                command_rules: None,
                 machines: None,
                 registry: Default::default(),
                 workspace: root.to_path_buf(),

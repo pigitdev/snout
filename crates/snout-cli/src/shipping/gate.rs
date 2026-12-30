@@ -1,22 +1,29 @@
 use std::path::Path;
 
+use anyhow::Context as _;
 use serde_json::{Value, json};
 use snout_agent::recipes::PullRequest;
+use snout_agent::ship::ShipAction;
 use snout_agent::{PolicyDecision, PolicyEvaluator, ToolProfile};
 use snout_core::ToolCall;
+use snout_run::git;
 
+use super::forge::Gh;
+use super::merge::{MergeMethod, PullStep};
 use super::push::Outgoing;
 use crate::recipes::{Gate, RecipeTrust, confined, is_trusted, load, recipes_hash};
 use crate::tools::session::redact_text;
 
 /// Decide a call of `ship`. A commit stays on this machine: Auto makes it
-/// once its checks may run. A push leaves it, so it always asks, whatever
-/// the profile or the project's policy says, and shows what goes where.
+/// once its checks may run. A push, and a step of the pull request, leave it,
+/// so they always ask, whatever the profile or the project's policy says, and
+/// show what goes where.
 pub(crate) async fn gate(
     policy: &PolicyEvaluator,
     profile: Option<ToolProfile>,
     workspace: &Path,
     trust: Option<&RecipeTrust>,
+    gh: &Gh,
     call: &ToolCall,
 ) -> Gate {
     let decision = policy.evaluate_call(call);
@@ -51,6 +58,16 @@ pub(crate) async fn gate(
     }
     if call.args["action"] == "push" {
         return push(workspace, args, text, &before, pull_request).await;
+    }
+    let step = match call.args["action"].as_str() {
+        Some("ready") => Some(ShipAction::Ready),
+        Some("merge") => Some(ShipAction::Merge),
+        _ => None,
+    };
+    if let Some(step) = step {
+        return pull_step(gh, workspace, step, args)
+            .await
+            .unwrap_or_else(|error| Gate::Block(redact_text(&format!("{error:#}"))));
     }
     if decision == PolicyDecision::Allow {
         return Gate::Run(args);
@@ -125,6 +142,65 @@ async fn push(
         args,
         text,
     }
+}
+
+/// Ask for a step of the pull request, showing what it is about.
+async fn pull_step(
+    gh: &Gh,
+    workspace: &Path,
+    action: ShipAction,
+    mut args: Value,
+) -> anyhow::Result<Gate> {
+    let number: Option<u64> = serde_json::from_value(args["pull"].clone())
+        .context("`pull` is a pull request's number")?;
+    let method: Option<MergeMethod> = serde_json::from_value(args["method"].clone())
+        .context("`method` is merge, squash or rebase")?;
+    let step = PullStep::read(gh, workspace, action, number, method).await?;
+    args["seal"] = json!(step.seal());
+    let pull = &step.pull;
+    let short = |id: &str| id.get(..7).unwrap_or(id).to_owned();
+    let mut detail = json!({
+        "action": args["action"],
+        "pull_request": format!("#{} {}", pull.link.number, pull.title),
+        "url": pull.link.url,
+        "branch": pull.branch,
+        "commit": short(&pull.head),
+        "checks": step.checks(),
+    });
+    let Some(method) = step.method else {
+        return Ok(Gate::Ask {
+            reason: "mark the pull request ready for review".to_owned(),
+            detail,
+            args,
+            text: None,
+        });
+    };
+    detail["into"] = json!(pull.base);
+    detail["method"] = json!(method.word());
+    if !pull.approved {
+        detail["review"] = json!("not approved yet");
+    }
+    // Work that is only here isn't in what gets merged.
+    if git::current_branch(workspace).await?.as_ref() == Some(&pull.branch) {
+        let here = git::head(workspace).await?;
+        if here != pull.head {
+            detail["not_the_commit_here"] = json!(format!(
+                "this checkout is at {}, and {} is what merges",
+                short(&here),
+                short(&pull.head)
+            ));
+        }
+    }
+    Ok(Gate::Ask {
+        reason: if pull.link.draft {
+            format!("mark it ready, then merge it into {}", pull.base)
+        } else {
+            format!("merge it into {}", pull.base)
+        },
+        detail,
+        args,
+        text: None,
+    })
 }
 
 /// The named arguments that are there.

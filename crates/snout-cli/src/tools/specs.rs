@@ -254,7 +254,7 @@ fn process_tool_specs() -> Vec<ToolSpec> {
             "Run the repository's own tests",
             ToolMode::Ask,
         ),
-        // So does the ship gate, and a push always asks (RFC-131).
+        // So does the ship gate, and what leaves the machine always asks (RFC-131).
         command(
             snout_agent::ship::SHIP_TOOL,
             "Commit work and take it out for review",

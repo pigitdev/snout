@@ -432,6 +432,7 @@ fn run_input(command: &[&str], timeout_ms: u64) -> ProcessRunInput {
         timeout_ms: Some(timeout_ms),
         memory_mb: None,
         shell: None,
+        escalation: Default::default(),
     }
 }
 

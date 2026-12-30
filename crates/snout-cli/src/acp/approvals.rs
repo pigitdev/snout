@@ -73,7 +73,9 @@ impl ToolApprover for ClientApprover {
                 snout_agent::ship::SHIP_TOOL,
             ]
             .contains(&request.tool_id.as_str());
-            let key = (!recipes && !asks_each_time)
+            // A rule outlives the session, so it is kept elsewhere.
+            let offers_rule = request.rule.is_some();
+            let key = (!recipes && !asks_each_time && !offers_rule)
                 .then(|| remembered_key(&request))
                 .flatten();
             // Serialize approvals within a session so an identical queued call
@@ -101,7 +103,7 @@ impl ToolApprover for ClientApprover {
                 .0
                 .send(Approval {
                     request,
-                    can_remember: key.is_some(),
+                    can_remember: key.is_some() || offers_rule,
                     reply,
                     change,
                 })
@@ -118,6 +120,9 @@ impl ToolApprover for ClientApprover {
                         && let Some(key) = key
                     {
                         remembered.insert(key, answer.allowed);
+                    }
+                    if answer.allowed && answer.remember && offers_rule {
+                        return ApprovalDecision::ApprovedAlways;
                     }
                     decision(answer.allowed)
                 }
@@ -145,7 +150,10 @@ impl Approval {
             json!({"optionId": ALLOW_ONCE, "name": "Allow once", "kind": "allow_once"}),
             json!({"optionId": REJECT_ONCE, "name": "Deny once", "kind": "reject_once"}),
         ];
-        if self.can_remember {
+        if let Some(rule) = &self.request.rule {
+            let name = format!("Always allow commands that start with `{}`", rule.join(" "));
+            options.push(json!({"optionId": ALLOW_ALWAYS, "name": name, "kind": "allow_always"}));
+        } else if self.can_remember {
             options.extend([
                 json!({"optionId": ALLOW_ALWAYS, "name": "Always allow this action in this session", "kind": "allow_always"}),
                 json!({"optionId": REJECT_ALWAYS, "name": "Always deny this action in this session", "kind": "reject_always"}),
@@ -160,6 +168,9 @@ impl Approval {
             }
         });
         let tool = &mut frame["params"]["toolCall"];
+        if let Some(rule) = &self.request.rule {
+            tool["_meta"]["io.github.pigitdev.snout/commandRule"] = json!(rule.join(" "));
+        }
         if let Some(change) = &self.change {
             tool["content"] = json!([{"type":"diff", "path":change.path,"oldText":change.old_text,"newText":change.new_text}]);
         } else if matches!(self.request.tool_id.as_str(), "fs.write" | "fs.append") {

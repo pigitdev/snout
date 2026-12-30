@@ -2523,3 +2523,128 @@ async fn a_push_asks_even_in_auto_and_is_then_reviewed_and_watched() {
     }
     assert!(diff.as_str().unwrap().contains("+new"), "{diff}");
 }
+
+/// A model that asks to run two commands outside the sandbox.
+#[cfg(unix)]
+async fn escalating_model() -> wiremock::MockServer {
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(|request: &Request| {
+            let body: Value = serde_json::from_slice(&request.body).unwrap();
+            let done = body["messages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|message| message["role"] == "tool")
+                .count();
+            let call = |last: &str| {
+                let arguments = json!({"command": ["probe", "login", last],
+                    "sandbox_permissions": "require_escalated",
+                    "justification": "Do you want to read your login?",
+                    "prefix_rule": ["probe", "login"]});
+                json!({"tool_calls":[{"index":0,"id":format!("probe-{done}"),"type":"function",
+                    "function":{"name":"process_run","arguments":arguments.to_string()}}]})
+            };
+            let delta = match done {
+                0 => call("first"),
+                1 => call("second"),
+                _ => json!({"content": "Done."}),
+            };
+            let event = json!({"choices":[{"delta":delta}]});
+            ResponseTemplate::new(200).set_body_raw(
+                format!("data: {event}\n\ndata: [DONE]\n\n"),
+                "text/event-stream",
+            )
+        })
+        .mount(&server)
+        .await;
+    server
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_command_leaves_the_sandbox_once_allowed_and_a_rule_holds_after_that() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path().canonicalize().unwrap();
+    let cwd = root.join("repo");
+    let programs = root.join("bin");
+    std::fs::create_dir(&cwd).unwrap();
+    std::fs::create_dir(&programs).unwrap();
+    // Like `gh`: it needs the environment that the sandbox takes away.
+    std::fs::write(
+        programs.join("probe"),
+        "#!/bin/sh\necho \"$2 for $PROBE_LOGIN, key ${GEMINI_API_KEY:-none}\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(
+        programs.join("probe"),
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .unwrap();
+    let mut path = vec![programs];
+    path.extend(std::env::split_paths(
+        &std::env::var_os("PATH").unwrap_or_default(),
+    ));
+    let server = escalating_model().await;
+    let mut command = snout();
+    command
+        .arg("acp")
+        .args(["--provider", "gemini", "--tools", "process.run"])
+        .args(["--tool-profile", "auto"])
+        .env("PATH", std::env::join_paths(path).unwrap())
+        .env("PROBE_LOGIN", "mira")
+        .env("GEMINI_API_KEY", "fixture-key")
+        .env("GEMINI_MODEL", "gemini-4-hydrogen")
+        .env("GEMINI_BASE_URL", format!("{}/v1beta/openai", server.uri()))
+        .env("SNOUT_DATA_DIR", root.join("data"))
+        .current_dir(&cwd);
+    let mut client = Client::launch_command(command, TIMEOUT).await;
+    let id = client.open(&cwd).await;
+    client
+        .send(
+            json!(2),
+            "session/prompt",
+            json!({"sessionId":id,"prompt":[{"type":"text","text":"Probe"}]}),
+        )
+        .await;
+    let mut asked = Vec::new();
+    let mut said = String::new();
+    loop {
+        let message = client.read().await;
+        if message["id"] == 2 {
+            assert_eq!(message["result"]["stopReason"], "end_turn", "{message}");
+            break;
+        } else if message["method"] == "session/request_permission" {
+            asked.push(message["params"].clone());
+            let mut frame = serde_json::to_vec(&json!({"jsonrpc":"2.0","id":message["id"],
+                "result":{"outcome":{"outcome":"selected","optionId":"allow-always"}}}))
+            .unwrap();
+            frame.push(b'\n');
+            client.input.write_all(&frame).await.unwrap();
+        } else {
+            said.push_str(&message.to_string());
+        }
+    }
+    // The first asked, in Auto too; its rule let the second run.
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    let title = asked[0]["toolCall"]["title"].as_str().unwrap();
+    assert!(title.contains("outside the sandbox: Do you want to read your login?"));
+    let always = asked[0]["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|option| option["kind"] == "allow_always")
+        .unwrap();
+    assert_eq!(
+        always["name"],
+        "Always allow commands that start with `probe login`"
+    );
+    assert!(said.contains("first for mira, key none"), "{said}");
+    assert!(said.contains("second for mira, key none"), "{said}");
+    let rules = std::fs::read_to_string(root.join("data/command-rules.json")).unwrap();
+    let rules: Value = serde_json::from_str(&rules).unwrap();
+    assert_eq!(rules, json!({"probe login": "allow"}));
+}

@@ -83,6 +83,17 @@ Auto is the default for native sessions. It applies ordinary workspace edits and
 
 Auto asks about Git commands that change history or reach a remote, such as `git commit`, `git push`, `git fetch`, `git reset`, `git checkout`, and `git stash`, including ones inside a shell script or sent to a running shell. Snout reads the command as written, so a script that runs Git some other way, such as from a file, isn't asked about. Auto also asks about commands given secrets, every command on a host without the kernel sandbox, file deletions and moves made with the file tools, protected project settings, and outbound requests that require approval. Explicit workspace `ask` or `deny` rules, such as `[policy] command_mode`, keep their existing policy gates. The same Auto policy applies in the TUI, ACP, and headless sessions. Snout uses local checks for these decisions. [Claude Code permission modes](https://code.claude.com/docs/en/permission-modes#how-auto-mode-evaluates-actions)
 
+### Commands outside the sandbox
+
+Some commands need what the sandbox takes away: your logins, the network, or files outside the workspace. `gh pr merge`, `git push` and `npm install` are examples. For those the agent can ask to run one command outside the sandbox, and says why. This follows [Codex's approval flow](https://github.com/openai/codex/blob/main/codex-rs/prompts/templates/permissions/approval_policy/on_request.md).
+
+- **Allow once** runs that exact command with your own permissions and environment. Snout withholds the API keys of its model providers.
+- **Always allow** appears when the agent suggests a narrow rule, such as `gh pr view`. Every command that starts with those words then runs outside the sandbox without asking, in every workspace. A rule is never offered for a shell, an interpreter, `sudo` or `rm`. It doesn't cover a script with redirections, substitutions, variables or patterns.
+
+Snout always asks unless one of your rules covers the command, in Auto and with `command_mode = "allow"` too. With `command_mode = "ask"` in a project, it asks despite your rules, and with `deny` nothing runs. Agents that work in the background, on a plan or a pushed branch, ask every time. `--yes` never lets a command leave the sandbox.
+
+A rule for a command that runs the workspace's own code, such as `cargo test`, lets that code run outside the sandbox. Rules are in `command-rules.json` in Snout's data folder (`~/.local/share/snout` by default on Linux). Delete a line to take one back.
+
 ## MCP discovery mode
 
 Clients can start `snout mcp --path /absolute/workspace` as a stdio server. It exposes `snout_models` for the host's configured model allowlist and `snout_sessions` for durable session IDs in that workspace. Both are read-only and take no arguments. Model discovery accepts the same host flags as `snout models`.

@@ -225,7 +225,7 @@ impl SecretRuntime {
                         "inheritable": input.inheritable.unwrap_or(false),
                     }));
                 match approver.approve(request).await {
-                    ApprovalDecision::Approved => {}
+                    ApprovalDecision::Approved | ApprovalDecision::ApprovedAlways => {}
                     ApprovalDecision::Denied { reason } => {
                         return Err(SnoutError::tool_policy(format!(
                             "secret request denied: {reason}"

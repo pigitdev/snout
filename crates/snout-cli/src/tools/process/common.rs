@@ -250,8 +250,13 @@ pub(crate) fn prepare_command(
     }
     cmd.current_dir(&resolved_cwd);
     // New process group (pgid == child pid) so a timeout/kill reaches the whole
-    // tree, not just the direct child.
-    cmd.process_group(0);
+    // tree, not just the direct child. An unconfined command gets a session,
+    // and with it a group, of its own: it may ask for a password, and must not
+    // reach the person's terminal to do so.
+    let own_session = !sandbox.confine_filesystem && sandbox.allow_network;
+    if !own_session {
+        cmd.process_group(0);
+    }
 
     let limits = *limits;
     // The Landlock ruleset + seccomp filter are built here, in the parent, where
@@ -284,6 +289,9 @@ pub(crate) fn prepare_command(
     // failure so the spawn fails closed rather than running an unconfined child.
     unsafe {
         cmd.pre_exec(move || {
+            if own_session {
+                nix::unistd::setsid().map_err(errno_to_io)?;
+            }
             setrlimit(Resource::RLIMIT_CORE, 0, 0).map_err(errno_to_io)?;
             if let Some(bytes) = limits.memory_bytes {
                 setrlimit(Resource::RLIMIT_AS, bytes, bytes).map_err(errno_to_io)?;

@@ -41,13 +41,14 @@ impl ShipRows<'_> {
         ];
         let room = width.saturating_sub(10);
         let Some(report) = self.report else {
-            let push = self
+            let action = self
                 .arguments
-                .is_some_and(|arguments| arguments["action"] == "push");
-            let what = if push {
-                "push, then a pull request"
-            } else {
-                "check and commit"
+                .and_then(|arguments| arguments["action"].as_str());
+            let what = match action {
+                Some("push") => "push, then a pull request",
+                Some("ready") => "mark ready for review",
+                Some("merge") => "merge the pull request",
+                _ => "check and commit",
             };
             head.push(Span::styled(
                 format!(
@@ -166,6 +167,20 @@ fn summary(report: &ShipReport) -> String {
                 });
             }
         }
+        ShipAction::Ready | ShipAction::Merge => {
+            let number = report
+                .pull_request
+                .as_ref()
+                .map_or_else(|| branch.clone(), |pull| format!("#{}", pull.number));
+            parts.push(match (report.action, report.passed) {
+                (ShipAction::Ready, _) => format!("{number} is ready for review"),
+                (_, true) => {
+                    let base = report.base.as_deref().unwrap_or("the base branch");
+                    format!("{number} merged into {base}")
+                }
+                (_, false) => format!("{number} not merged"),
+            });
+        }
     }
     parts.join(" · ")
 }
@@ -246,6 +261,30 @@ mod tests {
                 "      c",
                 "      d",
                 "      error: e",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_merge_says_where_it_went_or_that_it_did_not() {
+        let merge = |passed: bool, note: Option<&str>| {
+            json!({"action": "merge", "branch": "fix/a", "base": "main", "passed": passed,
+                "pull_request": {"number": 7, "url": "https://github.com/o/r/pull/7",
+                    "draft": false}, "note": note})
+        };
+        assert_eq!(
+            drawn(merge(true, None)),
+            [
+                "✓ ⇡ ship  #7 merged into main",
+                "  └ https://github.com/o/r/pull/7"
+            ]
+        );
+        assert_eq!(
+            drawn(merge(false, Some("Not merged: a review is required"))),
+            [
+                "✓ ⇡ ship  #7 not merged",
+                "  └ https://github.com/o/r/pull/7",
+                "    Not merged: a review is required",
             ]
         );
     }

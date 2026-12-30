@@ -190,15 +190,60 @@ async fn ask(
     reason: String,
     detail: serde_json::Value,
 ) -> std::result::Result<(), String> {
+    let request = ApprovalRequest::new(call.tool_id.as_str(), reason).with_detail(detail);
+    ask_for(approver, call, request).await.map(drop)
+}
+
+/// Put `request` about `call` to the host's approver. True when the person
+/// allowed its rule too.
+async fn ask_for(
+    approver: Option<&Arc<dyn ToolApprover>>,
+    call: &ToolCall,
+    request: ApprovalRequest,
+) -> std::result::Result<bool, String> {
     let Some(approver) = approver else {
-        return Err(no_approver_reason(&reason));
+        return Err(no_approver_reason(&request.reason));
     };
-    let request = ApprovalRequest::new(call.tool_id.as_str(), reason)
-        .with_call_id(call.id.clone())
-        .with_detail(detail);
-    match approver.approve(request).await {
-        ApprovalDecision::Approved => Ok(()),
+    match approver
+        .approve(request.with_call_id(call.id.clone()))
+        .await
+    {
+        ApprovalDecision::Approved => Ok(false),
+        ApprovalDecision::ApprovedAlways => Ok(true),
         ApprovalDecision::Denied { reason } => Err(reason),
+    }
+}
+
+/// Settle a call that asks to leave the sandbox: the arguments to run it
+/// with, or why it may not.
+#[cfg(unix)]
+async fn leave_sandbox(
+    asked: crate::tools::process::Escalated,
+    approver: Option<&Arc<dyn ToolApprover>>,
+    rules: Option<&crate::tools::process::CommandRules>,
+    call: &ToolCall,
+) -> std::result::Result<serde_json::Value, String> {
+    use crate::tools::process::Escalated;
+    match asked {
+        Escalated::Block(reason) => Err(reason),
+        Escalated::Run(args) => Ok(args),
+        Escalated::Ask {
+            reason,
+            detail,
+            args,
+            rule,
+        } => {
+            let request = ApprovalRequest::new(call.tool_id.as_str(), reason)
+                .with_detail(detail)
+                .outside_sandbox(rule.clone());
+            let always = ask_for(approver, call, request).await?;
+            if let (true, Some(rules), Some(rule)) = (always, rules, rule)
+                && let Err(error) = rules.allow(&rule)
+            {
+                tracing::warn!(%error, "could not keep the command rule");
+            }
+            Ok(args)
+        }
     }
 }
 
@@ -892,6 +937,16 @@ impl FrameworkRunner {
             .settings
             .as_ref()
             .and_then(|settings| settings.recipe_trust.clone());
+        #[cfg(unix)]
+        let command_rules = self
+            .settings
+            .as_ref()
+            .and_then(|settings| settings.command_rules.clone())
+            .filter(|_| {
+                self.approver
+                    .as_ref()
+                    .is_some_and(|approver| approver.follows_rules())
+            });
         let builder = AgentSession::builder(&self.snout)
             .agent_id(options.agent_id.clone())
             .principal(local_principal())
@@ -903,6 +958,8 @@ impl FrameworkRunner {
                 let tool_hooks = tool_hooks_for_hook.clone();
                 let workspace = workspace.clone();
                 let recipe_trust = recipe_trust.clone();
+                #[cfg(unix)]
+                let command_rules = command_rules.clone();
                 let session_runtime = session_runtime_for_hook.clone();
                 let memory_runtime = memory_runtime_for_hook.clone();
                 let artifact_runtime = artifact_runtime_for_hook.clone();
@@ -918,6 +975,23 @@ impl FrameworkRunner {
                     // resolves through the host approver (M1d) and fails
                     // closed without one. Auto may attach a tighter process
                     // sandbox to a recognized read-only command.
+                    #[cfg(unix)]
+                    if let Some(asked) =
+                        crate::tools::process::escalation(&policy, command_rules.as_ref(), call)
+                    {
+                        let left =
+                            leave_sandbox(asked, approver.as_ref(), command_rules.as_ref(), call);
+                        let args = match left.await {
+                            Ok(args) => args,
+                            Err(reason) => return ToolDecision::Block { reason },
+                        };
+                        if let Some(hooks) = tool_hooks
+                            && let ToolDecision::Block { reason } = hooks.before_tool(call).await
+                        {
+                            return ToolDecision::Block { reason };
+                        }
+                        return ToolDecision::ReplaceArgs { args };
+                    }
                     let recipes_after = workspace
                         .as_deref()
                         .and_then(|root| crate::recipes::recipes_after(root, call));
@@ -929,7 +1003,15 @@ impl FrameworkRunner {
                         )),
                         (snout_agent::ship::SHIP_TOOL, Some(root)) => Some((
                             root,
-                            crate::shipping::gate(&policy, tool_profile, root, trust, call).await,
+                            crate::shipping::gate(
+                                &policy,
+                                tool_profile,
+                                root,
+                                trust,
+                                &crate::shipping::Gh::from_environment(),
+                                call,
+                            )
+                            .await,
                         )),
                         _ => None,
                     };
@@ -2426,6 +2508,8 @@ mod tests {
         .with_approver(Arc::new(crate::policy::StaticApprover(true)))
         .with_session_settings(SessionSettings {
             recipe_trust: None,
+            #[cfg(unix)]
+            command_rules: None,
             machines: None,
             registry: Default::default(),
             workspace: root.clone(),
@@ -2551,6 +2635,8 @@ mod tests {
         .unwrap()
         .with_session_settings(SessionSettings {
             recipe_trust: None,
+            #[cfg(unix)]
+            command_rules: None,
             machines: None,
             registry: Default::default(),
             workspace: root.to_path_buf(),

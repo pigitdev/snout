@@ -10,6 +10,10 @@ pub enum ShipAction {
     Commit,
     /// Push the branch and open its pull request.
     Push,
+    /// Mark the pull request ready for review.
+    Ready,
+    /// Merge the pull request.
+    Merge,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,11 +54,12 @@ pub struct ShipReport {
     /// The call made `branch`.
     #[serde(default)]
     pub new_branch: bool,
-    /// False when a check failed, and then nothing was committed.
+    /// False when a check failed, and then nothing was committed, or when the
+    /// pull request wasn't merged.
     pub passed: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checks: Vec<TestRun>,
-    /// The commit it made, or the last one it pushed.
+    /// The commit it made, the last one it pushed, or the one it merged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit: Option<ShipCommit>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

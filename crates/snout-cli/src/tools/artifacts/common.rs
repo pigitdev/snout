@@ -301,7 +301,7 @@ impl ArtifactRuntime {
         };
         let request = ApprovalRequest::new(tool_id, reason).with_detail(detail);
         match approver.approve(request).await {
-            ApprovalDecision::Approved => Ok(()),
+            ApprovalDecision::Approved | ApprovalDecision::ApprovedAlways => Ok(()),
             ApprovalDecision::Denied { reason } => Err(SnoutError::tool_policy(format!(
                 "{tool_id} denied: {reason}"
             ))),

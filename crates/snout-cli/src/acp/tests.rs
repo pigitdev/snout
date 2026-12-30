@@ -47,6 +47,8 @@ async fn tool_agent(dir: &Path) -> (Agent, String) {
             .unwrap()
             .with_session_settings(SessionSettings {
                 recipe_trust: None,
+                #[cfg(unix)]
+                command_rules: None,
                 machines: None,
                 registry: Default::default(),
                 workspace: dir.to_path_buf(),
@@ -578,6 +580,8 @@ async fn usage_updates_include_turn_and_session_totals_and_replay_the_latest_sna
     .unwrap()
     .with_session_settings(SessionSettings {
         recipe_trust: None,
+        #[cfg(unix)]
+        command_rules: None,
         machines: None,
         registry: Default::default(),
         workspace: root.clone(),
@@ -754,6 +758,8 @@ async fn image_prompts_reach_vision_models_and_survive_a_switch_to_text() {
     .unwrap()
     .with_session_settings(SessionSettings {
         recipe_trust: None,
+        #[cfg(unix)]
+        command_rules: None,
         machines: None,
         registry: Default::default(),
         workspace: root.clone(),
@@ -1186,6 +1192,8 @@ await group("A", [task(1, "local/default", "low")])
             .unwrap()
             .with_session_settings(SessionSettings {
                 recipe_trust: None,
+                #[cfg(unix)]
+                command_rules: None,
                 machines: None,
                 registry: Default::default(),
                 workspace: root.to_path_buf(),
@@ -1331,6 +1339,8 @@ async fn a_goal_carries_the_turn_on_until_it_holds_then_clears_and_replays() {
     .unwrap()
     .with_session_settings(SessionSettings {
         recipe_trust: None,
+        #[cfg(unix)]
+        command_rules: None,
         machines: None,
         registry: Default::default(),
         workspace: root.clone(),
@@ -1774,6 +1784,8 @@ async fn agent_on(
             .with_plan_defaults(defaults)
             .with_session_settings(SessionSettings {
                 recipe_trust: None,
+                #[cfg(unix)]
+                command_rules: None,
                 machines: None,
                 registry: Default::default(),
                 workspace: dir.to_path_buf(),
