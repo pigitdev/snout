@@ -2,7 +2,8 @@
 //! session into planning: the agent reads, changes nothing, and drafts the
 //! plan as a card that every message revises. `/start` kicks off its goal,
 //! here for one task or on the plan for more, and `/plan off` keeps the
-//! draft in the plan list.
+//! draft in the plan list. `/plan clear` puts away whichever plan the
+//! session holds: the draft, or the plan carrying its goal.
 
 use anyhow::Result;
 use serde_json::{Value, json};
@@ -75,6 +76,28 @@ impl App<'_> {
             .plan_run(PLAN_PLANNING_REQUEST, json!({"on": false}))
             .await?;
         self.planning_request = Some((id, PlanningAsk::Off));
+        Ok(())
+    }
+
+    /// `/plan clear`: put away the plan this session holds. A plan carrying
+    /// the goal stops and the goal goes with it; a draft leaves planning.
+    /// Either stays in the plan list, where `d` deletes it.
+    pub(super) async fn clear_plan(&mut self) -> Result<()> {
+        let Some(client) = self.client.as_mut() else {
+            self.flash("Open a session from /accounts to clear a plan");
+            return Ok(());
+        };
+        let planning = client.planning;
+        let carried = client.goal_plan.is_some();
+        if carried {
+            self.goal_command("clear").await?;
+        }
+        if planning {
+            self.leave_planning().await?;
+        }
+        if !carried && !planning {
+            self.flash("No plan to clear here · /plan lists them");
+        }
         Ok(())
     }
 

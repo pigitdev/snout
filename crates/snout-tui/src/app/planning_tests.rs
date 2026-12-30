@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use snout_agent::plan::PLAN_WRITE_TOOL;
 use snout_core::stream::{PLAN_WRITE_META, SESSION_GOAL_META, SESSION_GOAL_OWNER_META};
 
+use super::commands::BuiltIn;
 use super::planning::PlanningAsk;
 use super::plans::tests::{app_in, render_text};
 use super::{App, TranscriptClick};
@@ -282,4 +283,59 @@ fn a_goal_that_outgrows_the_session_says_why_and_its_plan_starts_on_its_own() {
         screen.contains("◎ Goal set  on the plan · 5 tasks in 3 groups"),
         "{screen}"
     );
+}
+
+/// What `/plan clear` sends from a session with this goal's plan and
+/// planning state, and the screen after it.
+async fn cleared(goal_plan: Option<&str>, planning: bool) -> (Vec<Value>, String) {
+    use tokio::io::AsyncReadExt;
+
+    let dir = tempfile::tempdir().expect("a temporary folder");
+    let mut app = app_in(dir.path());
+    let (transport, mut snout) = tokio::io::duplex(4096);
+    let mut client = crate::acp::Client::detached_over("local/default", transport);
+    client.goal = goal_plan.map(|_| "Retries spread out.".to_owned());
+    client.goal_plan = goal_plan.map(str::to_owned);
+    client.planning = planning;
+    app.client = Some(client);
+
+    app.run_command(BuiltIn::Plan, "clear")
+        .await
+        .expect("the command runs");
+    let (rows, _) = render_text(&mut app, 120, 24);
+    // Closing the client ends what Snout reads.
+    drop(app);
+    let mut sent = String::new();
+    snout
+        .read_to_string(&mut sent)
+        .await
+        .expect("what the client sent");
+    let sent = sent
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("a JSON frame"))
+        .collect();
+    (sent, rows.join("\n"))
+}
+
+#[tokio::test]
+async fn plan_clear_takes_the_goal_off_its_plan_in_one_request() {
+    let (sent, _) = cleared(Some("retry-jitter"), false).await;
+    // Snout stops the plan as it clears the goal. A stop of its own would
+    // fail for a plan that is paused.
+    assert_eq!(sent.len(), 1, "{sent:#?}");
+    assert_eq!(sent[0]["method"], "session/set_config_option");
+    assert_eq!(sent[0]["params"]["configId"], "goal");
+    assert_eq!(sent[0]["params"]["value"], "");
+}
+
+#[tokio::test]
+async fn plan_clear_leaves_planning_and_says_when_there_is_no_plan() {
+    let (sent, _) = cleared(None, true).await;
+    assert_eq!(sent.len(), 1, "{sent:#?}");
+    assert_eq!(sent[0]["method"], snout_agent::plan::PLAN_PLANNING_REQUEST);
+    assert_eq!(sent[0]["params"]["on"], false);
+
+    let (sent, screen) = cleared(None, false).await;
+    assert!(sent.is_empty(), "nothing becomes a prompt: {sent:#?}");
+    assert!(screen.contains("No plan to clear here"), "{screen}");
 }

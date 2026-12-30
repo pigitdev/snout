@@ -60,6 +60,13 @@ impl Client {
     #[cfg(test)]
     pub(crate) fn detached(model: &str) -> Self {
         let (transport, _) = tokio::io::duplex(1);
+        Self::detached_over(model, transport)
+    }
+
+    /// A client for tests that read what it sends from the other end of
+    /// `transport`.
+    #[cfg(test)]
+    pub(crate) fn detached_over(model: &str, transport: DuplexStream) -> Self {
         let (reader, writer) = split(transport);
         Self {
             reader: BufReader::new(reader),

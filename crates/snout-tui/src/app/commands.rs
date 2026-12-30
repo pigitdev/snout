@@ -139,7 +139,7 @@ impl BuiltIn {
             Self::Effort => "Set reasoning effort",
             Self::Usage => "Token use and estimated cost",
             Self::New => "Start a fresh session",
-            Self::Plan => "Plan in this session, or list plans in this repository",
+            Self::Plan => "Plan in this session, list plans, or clear this one",
             Self::Start => "Start the plan you're planning",
             Self::Goal => "Keep working until a condition holds",
             Self::Clear => "Clear the screen and start a fresh session",
