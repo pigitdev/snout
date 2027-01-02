@@ -6,6 +6,14 @@ This repository also holds the Rust libraries Snout is built on. Use `snout` for
 
 Snout was called AGK before. The `agk` command, `AGK_*` environment variables, and existing settings folders keep working. Project settings are in `.snout/`, and a settings file, recipes or sessions that are only in the earlier `.agenkitty/` are still read there. Plans are read from `.snout/plans/` alone: move the folder with `git mv .agenkitty .snout` to keep yours. Saved sessions and API keys carry over. The libraries, their `Agenkit` types, the `agk.log` and `agk.trace` log names, and the ACP extension names now say Snout too.
 
+## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/pigitdev/snout/main/install.sh | sh
+```
+
+This puts the latest release for Linux or macOS in `~/.local/bin`, checked against the release's SHA-256. Run it again to update. Set `SNOUT_BIN_DIR` to choose another folder. PiGit installs and updates Snout for you in Preferences › Agents.
+
 ## Get started
 
 ```sh
