@@ -45,10 +45,10 @@ use super::pins::PinStore;
 use super::runtime::McpRuntime;
 
 /// Per-text-block byte cap applied to bounded tool output.
-const MAX_TEXT_CONTENT_BYTES: usize = 8 * 1024;
+const MAX_TEXT_CONTENT_BYTES: usize = 64 * 1024;
 /// Cap on the serialized size of `structuredContent`; over this it is dropped
 /// (replaced with an `elided` marker) so a server cannot blow the context.
-const MAX_STRUCTURED_BYTES: usize = 16 * 1024;
+const MAX_STRUCTURED_BYTES: usize = 64 * 1024;
 /// Cap on the number of content blocks surfaced.
 const MAX_CONTENT_BLOCKS: usize = 64;
 
@@ -307,6 +307,7 @@ pub(crate) fn shape_call_result(
             break;
         }
         let mut value = serde_json::to_value(&block).unwrap_or(Value::Null);
+        elided |= name_cut_media(&mut value);
         bound_and_redact(&mut value, secrets, &mut elided);
         content.push(value);
     }
@@ -388,6 +389,23 @@ fn validate_object_schema(id: &str, schema: &Map<String, Value>) -> SnoutResult<
             "mcp tool `{id}` inputSchema must be an object schema, got type {other}"
         ))),
     }
+}
+
+/// Put words in place of a picture or a sound whose data the text cap would
+/// cut: a part of it is of no use to a model, and is as long as a whole text.
+fn name_cut_media(block: &mut Value) -> bool {
+    let size = block["data"].as_str().map_or(0, str::len);
+    if !matches!(block["type"].as_str(), Some("image" | "audio")) || size <= MAX_TEXT_CONTENT_BYTES
+    {
+        return false;
+    }
+    let kind = block["mimeType"].as_str().unwrap_or("media").to_owned();
+    let kilobytes = (size / 4 * 3).div_ceil(1024);
+    *block = json!({
+        "type": "text",
+        "text": format!("[{kind}, {kilobytes} KB, left out: too large for a tool result]"),
+    });
+    true
 }
 
 /// Recursively bound long strings and scrub secret values in a JSON value.
@@ -502,6 +520,20 @@ mod tests {
         };
         assert!(text.len() <= MAX_TEXT_CONTENT_BYTES);
         assert!(elided);
+    }
+
+    #[test]
+    fn a_picture_too_large_for_a_result_is_named_and_never_cut() {
+        let picture =
+            |size: usize| json!({"type":"image","mimeType":"image/png","data":"A".repeat(size)});
+        let mut small = picture(64);
+        assert!(!name_cut_media(&mut small));
+        assert_eq!(small, picture(64));
+        let mut large = picture(MAX_TEXT_CONTENT_BYTES + 4);
+        assert!(name_cut_media(&mut large));
+        assert_eq!(large["type"], "text");
+        let said = large["text"].as_str().unwrap();
+        assert!(said.contains("image/png, 49 KB"), "{said}");
     }
 
     #[test]

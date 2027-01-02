@@ -76,7 +76,7 @@ pub(crate) fn load(path: &Path) -> Result<Vec<McpServerConfig>> {
     // Server values could contain credentials in a misconfigured file. Report
     // invalid configuration without copying serde's source text into diagnostics.
     let servers = McpServersFile::from_json_str(&raw)
-        .and_then(McpServersFile::into_configs)
+        .and_then(McpServersFile::into_host_configs)
         .map_err(|_| anyhow::anyhow!("invalid host MCP configuration"))?;
     ensure!(servers.len() <= MAX_SERVERS, "too many host MCP servers");
     for server in &servers {

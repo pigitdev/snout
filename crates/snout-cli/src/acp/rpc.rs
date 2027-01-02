@@ -243,6 +243,8 @@ pub(super) fn with_tool_result(mut update: Value, tool: &str, output: &Value) ->
         if output["isError"] == true {
             update["status"] = json!("failed");
         }
+        // The whole result, for a client that draws more than its text.
+        update["rawOutput"] = crate::tools::session::redact_json(output);
         if let Some(blocks) = output["content"].as_array() {
             let text: Vec<_> = blocks
                 .iter()

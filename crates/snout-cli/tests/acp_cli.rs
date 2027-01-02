@@ -1942,6 +1942,31 @@ async fn native_mcp_uses_only_host_approved_session_servers() {
 
 #[tokio::test]
 #[cfg(unix)]
+async fn a_client_hears_which_mcp_server_failed_and_why() {
+    let workspace = tempfile::tempdir().unwrap();
+    let root = workspace.path().canonicalize().unwrap();
+    let fixture = env!("CARGO_BIN_EXE_mcp_fixture_server");
+    let config = root.join("host-mcp.json");
+    let servers = json!({"mcpServers": {
+        "docs": {"command":fixture,"args":["--protocol","1999-01-01"],"trusted":true},
+    }});
+    std::fs::write(&config, servers.to_string()).unwrap();
+    let config = config.to_str().unwrap();
+    let mut client =
+        Client::launch_with_args(&root, None, &["--mcp-config", config], TIMEOUT).await;
+    client
+        .send(json!(1), "session/new", json!({"cwd":root,"mcpServers":[]}))
+        .await;
+    let answer = client.read().await;
+    let said = answer["error"]["message"].as_str().unwrap_or_default();
+    for word in ["`docs`", "1999-01-01", "2025-06-18"] {
+        assert!(said.contains(word), "{answer}");
+    }
+    client.shutdown().await;
+}
+
+#[tokio::test]
+#[cfg(unix)]
 async fn native_mcp_resolves_an_operator_credential_into_the_selected_child() {
     let workspace = tempfile::tempdir().unwrap();
     let root = workspace.path().canonicalize().unwrap();

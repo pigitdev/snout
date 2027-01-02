@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -27,6 +28,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncWrite, BufReader};
 
+#[cfg(unix)]
+use crate::args::McpServerFailed;
 use crate::args::{McpServerNotAllowed, SessionOptions, canonical_workspace};
 use crate::attachments::{PromptContent, has_images, validate_inline_file_uri};
 use crate::sessions::SessionListFilter;
@@ -92,7 +95,7 @@ struct OpenSession {
     workspace: Workspace,
 }
 
-type OpenResult = std::result::Result<(FrameworkRunner, AgentRunOptions), (i32, &'static str)>;
+type OpenResult = std::result::Result<(FrameworkRunner, AgentRunOptions), (i32, Cow<'static, str>)>;
 type OpeningSessions = FuturesUnordered<BoxFuture<'static, (OpenSession, OpenResult)>>;
 
 impl OpenSession {
@@ -112,7 +115,7 @@ impl OpenSession {
                 _ => false,
             };
             if !available {
-                return Err((-32602, "Session unavailable in this workspace"));
+                return Err((-32602, "Session unavailable in this workspace".into()));
             }
         }
         options
@@ -120,11 +123,15 @@ impl OpenSession {
             .await
             .map_err(|err| {
                 if err.is::<McpServerNotAllowed>() {
-                    (-32602, McpServerNotAllowed::MESSAGE)
+                    (-32602, McpServerNotAllowed::MESSAGE.into())
                 } else {
+                    #[cfg(unix)]
+                    if let Some(failed) = err.downcast_ref::<McpServerFailed>() {
+                        return (-32603, failed.to_string().into());
+                    }
                     (
                         -32603,
-                        "Snout workspace, provider, or MCP configuration failed",
+                        "Snout workspace, provider, or MCP configuration failed".into(),
                     )
                 }
             })
@@ -1052,7 +1059,7 @@ impl Agent {
         } = open;
         let (runner, mut options) = match options {
             Ok(runner) => runner,
-            Err((code, message)) => return Ok(error(id, code, message)),
+            Err((code, message)) => return Ok(error(id, code, &message)),
         };
         let session_id = if let Some(session_id) = existing_id {
             session_id

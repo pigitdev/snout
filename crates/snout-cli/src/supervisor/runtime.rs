@@ -17,6 +17,8 @@ use snout_core::{AgentThreadId, AgentWireEvent, Content, Message, Redactor};
 use snout_oai::OpenAiProvider;
 use snout_qwen::QwenProvider;
 
+#[cfg(unix)]
+use crate::args::McpServerFailed;
 use crate::attachments::{UnsupportedImageModel, has_images, model_accepts_images};
 use crate::events::{FrameworkEvent, RunStatus};
 use crate::policy::{ToolApprover, no_approver_reason};
@@ -496,7 +498,10 @@ impl FrameworkRunner {
             .servers()
             .iter()
             .map(|server| mcp.ensure_connected_as(&server.name, &principal));
-        futures::future::try_join_all(connections).await?;
+        // The host chose these servers, so it hears which one failed and why.
+        futures::future::try_join_all(connections)
+            .await
+            .map_err(|error| McpServerFailed::new(&error))?;
         let builder = register_session_mcp_tools(builder, mcp.clone())?;
         Self::build_durable_runner(builder, root, session_root, Some(mcp))
     }

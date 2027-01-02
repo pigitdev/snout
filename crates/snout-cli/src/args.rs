@@ -195,8 +195,13 @@ pub(crate) struct SessionOptions {
     #[cfg(unix)]
     #[arg(skip)]
     mcp_servers: Arc<[crate::tools::mcp::McpServerConfig]>,
-    #[arg(skip)]
+    /// Add the tools that edit files and run commands, as the TUI and
+    /// `snout run` have them. An explicit `--tools` list takes precedence.
+    #[arg(long = "edit-tools")]
     interactive_tools: bool,
+    /// Text added to the end of the session's instructions.
+    #[arg(long, value_name = "TEXT")]
+    append_system: Option<String>,
     /// The user's list of session stores. A session's store is added to it,
     /// and usage across workspaces reads every store on it.
     #[arg(skip)]
@@ -251,6 +256,34 @@ impl std::fmt::Display for McpServerNotAllowed {
 }
 
 impl std::error::Error for McpServerNotAllowed {}
+
+/// Why a server of the host's own configuration did not connect, for the host
+/// to read. The connection scrubs the server's credentials from what it says.
+#[cfg(unix)]
+#[derive(Debug)]
+pub(crate) struct McpServerFailed(String);
+
+#[cfg(unix)]
+impl McpServerFailed {
+    const MAX_BYTES: usize = 2 * 1024;
+
+    pub(crate) fn new(error: &snout_core::SnoutError) -> Self {
+        Self(crate::tools::mcp::bound_text(
+            &crate::tools::session::redact_text(&error.to_string()),
+            Self::MAX_BYTES,
+        ))
+    }
+}
+
+#[cfg(unix)]
+impl std::fmt::Display for McpServerFailed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "An MCP server could not be used: {}", self.0)
+    }
+}
+
+#[cfg(unix)]
+impl std::error::Error for McpServerFailed {}
 
 #[derive(Clone, Debug, Args)]
 struct ProviderOptions {
@@ -1019,7 +1052,11 @@ impl SessionOptions {
         // Read the base prompt before the runner is built so an unreadable
         // instructions file fails fast, before any session-root directories are
         // created on disk.
-        let base_system = project.system_prompt()?;
+        let mut base_system = project.system_prompt()?;
+        if let Some(text) = &self.append_system {
+            base_system.push_str("\n\n");
+            base_system.push_str(text);
+        }
         let mut provider = self.provider.clone();
         model_catalogue::initialize_short(&mut provider).await;
         let provider_env = provider.read_env_file()?;

@@ -164,6 +164,11 @@ pub struct McpServerConfig {
     /// to `Deny` (the headline capability-admission gate, Phase 3).
     #[serde(default)]
     pub trusted: bool,
+    /// The host runs this stdio server as a program of its own, outside the
+    /// sandbox: it reaches the network and writes where the person can. Only a
+    /// host's own file can say so, never a project's.
+    #[serde(default)]
+    pub unconfined: bool,
     /// Connection lifetime.
     #[serde(default)]
     pub scope: McpScope,
@@ -218,6 +223,7 @@ impl McpServerConfig {
             allowed_tools: Vec::new(),
             default_mode: ToolMode::Ask,
             trusted: false,
+            unconfined: false,
             scope: McpScope::Session,
             init_timeout_ms: default_init_timeout_ms(),
             request_timeout_ms: default_request_timeout_ms(),
@@ -257,6 +263,7 @@ mod tests {
             allowed_tools: vec!["create_issue".to_string()],
             default_mode: ToolMode::Allow,
             trusted: true,
+            unconfined: false,
             scope: McpScope::Project,
             init_timeout_ms: 5_000,
             request_timeout_ms: 10_000,

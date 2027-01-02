@@ -180,6 +180,10 @@ Successful filesystem and patch edits report bounded UTF-8 snapshots as `tool_fi
 
 Each native turn sends one `session_usage` snapshot in headless JSONL. The `turns` and `compaction` fields contain cumulative totals. `last_turn` reports generation, compaction, and estimated cost for the turn that produced the snapshot. Token totals include provider-reported cache reads and writes. For models with a known context window, ACP sends `usage_update` with estimated next-request context use and cumulative estimated cost when available. Its `io.github.pigitdev.snout/usage` metadata includes the cumulative token counts and `last_turn`. Clients can opt into that extension at initialization to receive the same breakdown for models with an unknown context-window size. `session/load` returns the latest recorded snapshot once. Older snapshots may omit `last_turn`. [ACP usage updates](https://agentclientprotocol.com/protocol/v1/prompt-turn)
 
+## Starting a session for another program
+
+`snout acp` starts with the tools that read. `--edit-tools` adds the tools that edit files and run commands, as the TUI and `snout run` have them; the session's policy still decides what each call may do. `--append-system TEXT` adds the host's own words to the end of the session's instructions.
+
 ## Session-scoped MCP tools
 
 On Unix, launch `snout acp --mcp-config /path/to/host-mcp.json` or use `snout run --mcp-config /path/to/host-mcp.json`. Snout reads the operator-controlled file at startup using the framework's `mcpServers` JSON format. Relative config paths resolve from the Snout process's working directory.
@@ -199,6 +203,10 @@ On Unix, launch `snout acp --mcp-config /path/to/host-mcp.json` or use `snout ru
 ACP clients can request a subset using exact server names and matching executable arguments or Streamable HTTP endpoints. An empty client list uses the host's configured servers. The host file supplies the transport and capabilities. Snout rejects client-supplied environment variables and headers. [ACP session MCP servers](https://agentclientprotocol.com/protocol/v1/session-setup#mcp-servers)
 
 For an authenticated server, set a credential in the Snout process environment and reference it from the host file. For example, `"env": {"DOCS_TOKEN": "env:SNOUT_DOCS_TOKEN"}` passes a credential to the configured stdio child. For Streamable HTTP, `"headers": {"Authorization": "env:SNOUT_REMOTE_AUTHORIZATION"}` sends the complete header value, including `Bearer ` when required. Snout binds each reference to the selected server and destination for that session. Embedded hosts can also supply their own secret resolver through `McpRuntime`.
+
+A stdio server runs in the command sandbox: no network, and writes only in the workspace and `/tmp`. A server that is part of the host itself can need more. `"unconfined": true` runs it outside the sandbox, as the host runs, and `"capabilities": {"env_allow": ["HOME"]}` passes it the named variables of the Snout process. Snout accepts `unconfined` only in the file named by `--mcp-config`. A repository's own MCP configuration that sets it is refused.
+
+Snout supports MCP protocol versions from `2025-06-18`. When a configured server cannot be used, `session/new` and `session/load` fail with its name and the reason, such as the version it answered with and the versions Snout supports.
 
 Snout exposes admitted tools under stable `mcp.*` IDs. Use `--tools` to narrow the set or the read-only profile to omit imported tools. Each `Ask` invocation goes through the ACP permission prompt or the CLI approver. Each open session owns its connections. Closing a session or cancelling its turn tears down those connections, and the next turn reconnects if needed. Changing the available server list on resume remains subject to the durable tool ceiling.
 

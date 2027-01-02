@@ -49,12 +49,14 @@ use super::oauth;
 use super::transport::http::{GuardedHttpClient, server_net_policy};
 use super::transport::stdio::{SpawnedStdio, StdioChild, spawn_stdio_server};
 
-/// Protocol versions Snout connects with. D3 targets `2025-11-25`; the
-/// `2026-07-28` stateless RC is also accepted so a server offering it is not
-/// rejected (the connection degrades gracefully — no hard `Mcp-Session-Id`
-/// assumption is baked in here). Any other negotiated version is a `config`
-/// error: Snout cannot reason about an unknown wire contract.
-pub const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2026-07-28"];
+/// Protocol versions Snout connects with: every published one from the oldest
+/// it supports, `2025-06-18`. Snout asks for the newest that has a handshake
+/// and a server may answer with an older one it speaks. The `2026-07-28`
+/// stateless version is also accepted (the connection degrades gracefully — no
+/// hard `Mcp-Session-Id` assumption is baked in here). Any other negotiated
+/// version is a `config` error: Snout cannot reason about an unknown wire
+/// contract.
+pub const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-11-25", "2026-07-28"];
 
 /// Upper bound on tools cached per server (defense against a server that lists
 /// an unbounded number of tools to bloat the context / memory). Excess tools

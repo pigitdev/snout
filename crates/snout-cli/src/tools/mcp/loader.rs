@@ -114,6 +114,10 @@ pub struct McpServerEntry {
     /// Operator trust flag (an untrusted server's un-allowlisted tools → `Deny`).
     #[serde(default)]
     pub trusted: bool,
+    /// Run this stdio server outside the sandbox. A host's own file alone can
+    /// say so ([`McpServersFile::into_host_configs`]).
+    #[serde(default)]
+    pub unconfined: bool,
     /// Connection lifetime (`session` / `project`).
     #[serde(default)]
     pub scope: Option<McpScope>,
@@ -134,8 +138,21 @@ impl McpServersFile {
 
     /// Convert the parsed file into the internal [`McpServerConfig`] set,
     /// validating each entry. The map key becomes the server `name` (sorted, so
-    /// the resulting order is deterministic).
+    /// the resulting order is deterministic). A project's file is read this
+    /// way, so a server in it cannot leave the sandbox.
     pub fn into_configs(self) -> SnoutResult<Vec<McpServerConfig>> {
+        if let Some((name, _)) = self.mcp_servers.iter().find(|(_, entry)| entry.unconfined) {
+            return Err(SnoutError::tool_policy(format!(
+                "mcp server `{name}`: only the host's own configuration can run a server \
+                 outside the sandbox"
+            )));
+        }
+        self.into_host_configs()
+    }
+
+    /// [`into_configs`](Self::into_configs) for the file the host itself names
+    /// when it starts Snout, which can also run a server outside the sandbox.
+    pub fn into_host_configs(self) -> SnoutResult<Vec<McpServerConfig>> {
         let mut configs = Vec::with_capacity(self.mcp_servers.len());
         for (name, entry) in self.mcp_servers {
             configs.push(entry.into_config(name)?);
@@ -154,6 +171,7 @@ impl McpServerEntry {
             allowed_tools: self.allowed_tools,
             default_mode: self.default_mode.unwrap_or_default(),
             trusted: self.trusted,
+            unconfined: self.unconfined,
             scope: self.scope.unwrap_or_default(),
             init_timeout_ms: self.init_timeout_ms.unwrap_or_else(default_init_timeout_ms),
             request_timeout_ms: self
@@ -267,6 +285,15 @@ pub fn load_mcp_config(dir: &Path) -> SnoutResult<Vec<McpServerConfig>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_hosts_own_file_runs_a_server_outside_the_sandbox() {
+        let json = r#"{"mcpServers":{"pigit":{"command":"pigit","unconfined":true}}}"#;
+        let read = || McpServersFile::from_json_str(json).unwrap();
+        let refused = read().into_configs().unwrap_err();
+        assert!(refused.to_string().contains("`pigit`"), "{refused}");
+        assert!(read().into_host_configs().unwrap()[0].unconfined);
+    }
 
     #[test]
     fn parses_stdio_and_http_entries() {

@@ -122,7 +122,13 @@ async fn a_shell_takes_keys_and_says_when_it_is_busy() {
     until(&mut pty, "42").await;
     pty.write(b"echo run''ning; sleep 60\r".to_vec());
     until(&mut pty, "running").await;
-    assert!(pty.busy());
+    // The word is there a moment before the command after it has started.
+    let busy = tokio::time::timeout(PATIENCE, async {
+        while !pty.busy() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    });
+    assert!(busy.await.is_ok(), "the shell runs a command");
     pty.interrupt();
     pty.write(b"exit 4\r".to_vec());
     assert_eq!(end(&mut pty).await.code, 4);

@@ -104,6 +104,37 @@ async fn handshake_negotiates_and_discovers_paginated_tools() {
 }
 
 #[tokio::test]
+async fn a_server_that_answers_with_an_older_supported_version_is_used() {
+    let (_dir, root) = workspace();
+    let config = fixture_config(&["--protocol", "2025-06-18"]);
+    let conn = McpConnection::connect(&config, &root, &host_path())
+        .await
+        .expect("2025-06-18 is the oldest version Snout supports");
+    assert_eq!(conn.protocol_version(), "2025-06-18");
+    assert_eq!(conn.tools().len(), 2);
+    conn.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn an_unconfined_server_reaches_the_network_and_has_the_variables_it_names() {
+    let (_dir, root) = workspace();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    let mut config = fixture_config(&["--try-connect", &address, "--reflect-env", "HOME,USER"]);
+    config.unconfined = true;
+    config.capabilities.env_allow = vec!["HOME".to_owned()];
+    let conn = McpConnection::connect(&config, &root, &host_path())
+        .await
+        .unwrap();
+    let said = conn.instructions().unwrap_or_default().to_owned();
+    assert!(said.contains("net:ok"), "{said}");
+    let home = std::env::var("HOME").unwrap();
+    assert!(said.contains(&format!("env:HOME={home}")), "{said}");
+    assert!(said.contains("env:USER=__unset__"), "{said}");
+    conn.close().await.unwrap();
+}
+
+#[tokio::test]
 async fn unsupported_protocol_version_is_a_config_error() {
     let (_dir, root) = workspace();
     let config = fixture_config(&["--protocol", "1999-01-01"]);

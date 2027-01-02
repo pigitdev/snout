@@ -56,7 +56,13 @@ const CLOSE_GRACE: Duration = Duration::from_secs(2);
 /// wired a stdio server runs with no network.
 ///
 /// [`NetworkCapability`]: crate::tools::mcp::config::NetworkCapability
+///
+/// A server that the host's own configuration calls `unconfined` is the host's
+/// program: it runs as the host itself does, with no sandbox.
 pub(crate) fn sandbox_for(config: &McpServerConfig, root: &Path) -> SnoutResult<SandboxPolicy> {
+    if config.unconfined {
+        return Ok(SandboxPolicy::unconfined());
+    }
     let policy = SandboxPolicy::workspace(root.to_path_buf());
     if let Some(network) = &config.capabilities.network
         && (!network.allow_hosts.is_empty() || !network.deny_hosts.is_empty())
@@ -165,6 +171,14 @@ pub(crate) fn spawn_stdio_server(
         .collect();
     let sandbox = sandbox_for(config, root)?;
     let limits = limits_for(config);
+    // The variables its capabilities name, as they stand for Snout itself. The
+    // loader's search path and the like stay out whatever is named.
+    let allowed: BTreeMap<String, String> = config
+        .capabilities
+        .env_allow
+        .iter()
+        .filter_map(|name| Some((name.clone(), std::env::var(name).ok()?)))
+        .collect();
 
     let (std_cmd, _resolved_cwd) = prepare_command(
         root,
@@ -172,7 +186,7 @@ pub(crate) fn spawn_stdio_server(
         /* shell */ false,
         /* allow_shell */ false,
         cwd.as_deref(),
-        /* env */ None,
+        Some(&allowed),
         secrets,
         default_path,
         &limits,
