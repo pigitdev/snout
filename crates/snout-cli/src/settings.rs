@@ -79,7 +79,14 @@ impl SessionSettings {
         let model = change
             .model
             .clone()
-            .or_else(|| saved.as_ref().map(|config| config.model.clone()))
+            .or_else(|| {
+                // A host that goes on with a session on another model names
+                // that one alone. The session moves to it.
+                saved
+                    .as_ref()
+                    .map(|config| config.model.clone())
+                    .filter(|model| self.models.contains(model))
+            })
             .unwrap_or_else(|| options.model.clone());
         ensure!(
             self.models.contains(&model),
@@ -316,6 +323,67 @@ pub(crate) fn parse_choice<T: DeserializeOwned>(value: &str) -> Result<T, String
 mod tests {
     use super::*;
     use snout_agent::config::PolicyConfigSection;
+
+    #[test]
+    fn a_kept_session_moves_to_the_model_its_host_goes_on_with() {
+        let policy = PolicyEvaluator::new(
+            PolicyConfigSection::default(),
+            crate::tools::builtin_tool_specs(),
+        );
+        let settings = |models: &[&str]| SessionSettings {
+            workspace: PathBuf::from("/work"),
+            machines: None,
+            models: models.iter().map(|model| (*model).to_owned()).collect(),
+            registry: Arc::default(),
+            default_effort: None,
+            thought_summaries: false,
+            default_profile: ToolProfile::default(),
+            overrides: ConfigChange::default(),
+            recipe_trust: None,
+            #[cfg(unix)]
+            command_rules: None,
+        };
+        let options = AgentRunOptions {
+            agent_id: "fixture".into(),
+            model: "compatible/small".into(),
+            system: String::new(),
+            prompt: String::new(),
+            thread_id: None,
+            max_steps_per_turn: 3,
+            tool_ids: Vec::new(),
+        };
+        let saved = SessionConfiguration {
+            model: "compatible/large".into(),
+            effort: ThinkingLevel::Off,
+            tool_profile: ToolProfile::Auto,
+            tool_ids: Vec::new(),
+            goal: None,
+            goal_owner: None,
+            planning: false,
+            goal_hand_off: None,
+        };
+        let model = |models: &[&str], change: &ConfigChange| {
+            settings(models)
+                .resolve(&options, Some(saved.clone()), change, &policy)
+                .map(|config| config.model)
+        };
+        let unchanged = ConfigChange::default();
+        assert_eq!(
+            model(&["compatible/small"], &unchanged).unwrap(),
+            "compatible/small"
+        );
+        // one the host offers stays
+        assert_eq!(
+            model(&["compatible/small", "compatible/large"], &unchanged).unwrap(),
+            "compatible/large"
+        );
+        // and none is reached that the host does not offer
+        let change = ConfigChange {
+            model: Some("compatible/other".into()),
+            ..ConfigChange::default()
+        };
+        assert!(model(&["compatible/small"], &change).is_err());
+    }
 
     #[test]
     fn auto_applies_ordinary_edits_but_keeps_workspace_approval_rules() {
