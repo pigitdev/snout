@@ -17,8 +17,8 @@ use tokio::task::JoinSet;
 
 use super::names;
 use super::{
-    ProviderArg, ProviderEnvFile, ProviderOptions, SessionOptions, accounts_file, auth,
-    canonical_workspace, model_catalogue, preferences,
+    ProviderArg, ProviderEnvFile, ProviderOptions, SessionOptions, auth, canonical_workspace,
+    model_catalogue, preferences,
 };
 
 mod accounts;
@@ -42,7 +42,7 @@ pub(super) struct TuiArgs {
     /// Ring the terminal bell for approvals and completed turns when unfocused.
     #[arg(long)]
     notify: bool,
-    /// Start with this account from /accounts, by name.
+    /// Start with this account from /accounts, by its id or its name.
     #[arg(long, value_name = "NAME")]
     account: Option<String>,
     /// A message to start with. Put it after `--` when it begins with a dash.
@@ -183,7 +183,7 @@ pub(super) async fn run(args: TuiArgs) -> Result<()> {
     // Accounts added in /accounts come after the built-in ones.
     let accounts_path = config_root.as_ref().map(|root| root.join("accounts.toml"));
     let saved_accounts = match &accounts_path {
-        Some(path) => accounts_file::load(path)?,
+        Some(path) => snout_accounts::load(path)?,
         None => Vec::new(),
     };
     for saved in saved_accounts {
@@ -210,13 +210,11 @@ pub(super) async fn run(args: TuiArgs) -> Result<()> {
     {
         initial_account = index;
     }
-    if let Some(name) = args.account.as_deref() {
-        initial_account = accounts
-            .iter()
-            .position(|account| account.listed && account.name.eq_ignore_ascii_case(name.trim()))
-            .with_context(|| format!("No account is called {name}. See /accounts"))?;
+    if let Some(wanted) = args.account.as_deref() {
+        initial_account = accounts::position(&accounts, &host_accounts, wanted)?;
     }
     let shared: Shared = std::rc::Rc::new(RefCell::new(host_accounts));
+    let accounts_path_for_keys = accounts_path.clone();
     let store = accounts::Store {
         shared: shared.clone(),
         template: template.clone(),
@@ -311,7 +309,7 @@ pub(super) async fn run(args: TuiArgs) -> Result<()> {
             match session.provider.provider() {
                 ProviderArg::Qwen => ensure!(
                     ProviderArg::Qwen.configured_base_url(&env).is_some(),
-                    "Choose a DashScope region in /accounts"
+                    "Choose an Alibaba region in /accounts"
                 ),
                 ProviderArg::Compatible => ensure!(
                     ProviderArg::Compatible.configured_base_url(&env).is_some(),
@@ -354,13 +352,16 @@ pub(super) async fn run(args: TuiArgs) -> Result<()> {
         |index, key| {
             let state = shared.borrow();
             let account = state.get(index).context("Unknown account")?;
-            let scope = match &account.saved {
-                Some(saved) => auth::Scope::account(&saved.id),
-                None => auth::Scope::configured(
-                    account.options.provider(),
-                    &account.options.read_env_file()?,
-                ),
-            };
+            if let Some(saved) = &account.saved {
+                let file = accounts_path_for_keys
+                    .as_deref()
+                    .context("Snout has no configuration directory to keep accounts in")?;
+                return accounts::replace_key(file, &saved.id, key);
+            }
+            let scope = auth::configured_scope(
+                account.options.provider(),
+                &account.options.read_env_file()?,
+            );
             scope
                 .context("Snout cannot save a key for this provider endpoint")?
                 .save(key)
@@ -555,18 +556,8 @@ impl SavedSettings {
     }
 }
 
-/// DashScope's regional endpoints. A key works only in the region that issued it.
-const DASHSCOPE_REGIONS: [(&str, &str); 3] = [
-    (
-        "Singapore",
-        "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
-    ),
-    ("China (Beijing)", snout_qwen::DEFAULT_BASE_URL),
-    ("US (Virginia)", snout_qwen::US_BASE_URL),
-];
-
 /// The endpoints the terminal offers for a provider, each with the env file
-/// view that sends requests and keyring lookups there. Qwen offers DashScope's
+/// view that sends requests and keyring lookups there. Alibaba offers its
 /// regions unless a base URL is configured.
 fn endpoints_for(
     provider: ProviderArg,
@@ -596,14 +587,16 @@ fn endpoints_for(
         env.base_url = Some(url);
         return vec![(endpoint, env)];
     }
-    DASHSCOPE_REGIONS
+    // A plan's key is added as an account; these are the regions billed by use.
+    snout_accounts::ALIBABA
         .iter()
-        .map(|(region, url)| {
+        .filter(|place| !place.is_interactive_only)
+        .map(|place| {
             let mut env = env.clone();
-            env.base_url = Some((*url).to_owned());
+            env.base_url = Some(place.url.to_owned());
             let endpoint = snout_tui::Endpoint {
-                region: (*region).to_owned(),
-                host: host_of(url).unwrap_or_default(),
+                region: place.label.to_owned(),
+                host: host_of(place.url).unwrap_or_default(),
             };
             (Some(endpoint), env)
         })
@@ -688,7 +681,7 @@ fn credential_access(provider: ProviderArg, env: &ProviderEnvFile) -> AccountAcc
         AccountAccess::Configured
     } else if provider.environment_key().is_some() {
         AccountAccess::Environment
-    } else if auth::Scope::configured(provider, env)
+    } else if auth::configured_scope(provider, env)
         .and_then(|scope| scope.load().ok().flatten())
         .is_some()
     {

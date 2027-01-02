@@ -14,7 +14,7 @@ snout tui --thread-id THREAD_ID
 snout tui "Explain this workspace"
 ```
 
-Open `/accounts` to see configured model IDs and where Snout found each key. To add another account, such as a second key for one provider or an OpenAI-compatible server, choose **+ Add account** at the top of the list or press `a`. Select a model with Enter or press `k` to enter a masked key held until Snout exits. Use the provider's environment variable or `--env-file` for credentials reused across launches. The account you choose in `/accounts` becomes the default: Snout saves it in `default-account.json` in its config directory and starts with it next time, while it still has a key. `--provider`, `--model`, `--allow-model`, `--account`, and `--thread-id` override that choice. Without a default, a new interactive session uses the first configured account in this order: OpenAI, Anthropic, Gemini, OpenRouter, Qwen, then Mock. `snout tui --thread-id` selects the saved provider. Switching providers within `/accounts` opens a new thread.
+Open `/accounts` to see configured model IDs and where Snout found each key. To add another account, such as a second key for one provider or an OpenAI-compatible server, choose **+ Add account** at the top of the list or press `a`. Select a model with Enter or press `k` to enter a masked key held until Snout exits. Use the provider's environment variable or `--env-file` for credentials reused across launches. The account you choose in `/accounts` becomes the default: Snout saves it in `default-account.json` in its config directory and starts with it next time, while it still has a key. `--provider`, `--model`, `--allow-model`, `--account`, and `--thread-id` override that choice. Without a default, a new interactive session uses the first configured account in this order: OpenAI, Anthropic, Gemini, OpenRouter, Alibaba, then Mock. `snout tui --thread-id` selects the saved provider. Switching providers within `/accounts` opens a new thread.
 
 | Provider | API key |
 | --- | --- |
@@ -68,7 +68,11 @@ Use `/attach` to add or remove a workspace image. `/attach path/to/image.png` ad
 
 ### Provider credentials
 
-In `/accounts`, choose a provider and press **k** for masked key entry. Snout saves entered keys in Linux Secret Service, macOS Keychain, or Windows Credential Manager. Keys are scoped to the provider and the configured API base URL across workspaces. A different base URL needs its own saved key. Saving a key for a custom endpoint requires HTTPS or HTTP to a loopback IP address. Qwen also needs its configured `QWEN_BASE_URL`.
+In `/accounts`, choose a provider and press **k** for masked key entry. Snout saves entered keys in Linux Secret Service, macOS Keychain, or Windows Credential Manager. Keys are scoped to the provider and the configured API base URL across workspaces. A different base URL needs its own saved key. Saving a key for a custom endpoint requires HTTPS or HTTP to a loopback IP address. Alibaba, whose word on the command line is `qwen`, also needs its configured `QWEN_BASE_URL`.
+
+An account you add has a name of its own among its provider's accounts, so Alibaba and Anthropic can each have a Work. Its entry is in `accounts.toml` in Snout's config directory, and its key is in the same credential store under the account's id. PiGit keeps its model accounts in this same file through the `snout-accounts` crate: an account added in one is in the other. Snout reads the file again when `/accounts` opens and when its terminal gets the focus. Start with an account by its id or its name: `snout tui --account`, `snout run --account`, and `snout acp --account`. An account uses its own endpoint, model, and key, and never the provider's environment variables.
+
+For Alibaba, `/accounts` offers Model Studio's regions, billed by use, and the Coding Plan and Token Plan, which have keys and addresses of their own. Alibaba's terms keep both plans to interactive use in coding tools. Don't use a plan's key for scripts or background work.
 
 Use `snout auth status [provider]` to check saved credentials and `snout auth remove <provider>` to remove one. For headless setup, pipe a secret manager's output to `snout auth set <provider>` or redirect standard input from a private key file. When the endpoint comes from an explicit env file, pass the same `--env-file` to the auth command.
 

@@ -3823,6 +3823,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "snout-accounts"
+version = "0.2.2"
+dependencies = [
+ "anyhow",
+ "keyring",
+ "rand 0.8.8",
+ "serde",
+ "snout-primitives",
+ "tempfile",
+ "toml",
+ "url",
+ "zeroize",
+]
+
+[[package]]
 name = "snout-agent"
 version = "0.2.2"
 dependencies = [
@@ -3869,7 +3884,6 @@ dependencies = [
  "http",
  "ignore",
  "ipnet",
- "keyring",
  "landlock",
  "libc",
  "nix 0.32.0",
@@ -3884,6 +3898,7 @@ dependencies = [
  "serde",
  "serde_json",
  "snout",
+ "snout-accounts",
  "snout-agent",
  "snout-anthropic",
  "snout-core",

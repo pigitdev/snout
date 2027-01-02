@@ -11,7 +11,9 @@ use zeroize::Zeroizing;
 use super::notice::Notice;
 use super::picker::{Input, Picker};
 use super::{App, MenuClick, Panel, PickerPanel};
-use crate::accounts::{AccountAccess, KeyCheck, KeyEntry, KeyError, KeyTarget, status_text};
+use crate::accounts::{
+    Account, AccountAccess, KeyCheck, KeyEntry, KeyError, KeyTarget, status_text,
+};
 use crate::surface;
 use crate::text::safe_text;
 use crate::ui::{
@@ -30,6 +32,12 @@ pub(super) struct Group {
     pub ready: bool,
 }
 
+/// Whether two accounts are one provider's own, at two of its endpoints. An
+/// account that was added is a row of its own, whatever it is called.
+fn one_provider(one: &Account, other: &Account) -> bool {
+    std::ptr::eq(one, other) || !one.saved && !other.saved && one.name == other.name
+}
+
 /// `/accounts`, grouped into ready accounts and those that need setup.
 pub(super) fn groups(app: &App<'_>) -> Vec<Group> {
     let accounts = &app.options.accounts;
@@ -43,7 +51,7 @@ pub(super) fn groups(app: &App<'_>) -> Vec<Group> {
         }
         match groups
             .iter_mut()
-            .find(|group| accounts[group.members[0]].name == account.name)
+            .find(|group| one_provider(&accounts[group.members[0]], account))
         {
             Some(group) => group.members.push(index),
             None => groups.push(Group {
@@ -402,12 +410,12 @@ impl Regions {
 }
 
 fn siblings(app: &App<'_>, account: usize) -> Vec<usize> {
-    let name = &app.options.accounts[account].name;
+    let chosen = &app.options.accounts[account];
     app.options
         .accounts
         .iter()
         .enumerate()
-        .filter(|(_, details)| details.name == *name && details.endpoint.is_some())
+        .filter(|(_, details)| one_provider(chosen, details) && details.endpoint.is_some())
         .map(|(index, _)| index)
         .collect()
 }
@@ -576,7 +584,40 @@ impl App<'_> {
         self.account_row(group_of(&groups(self), self.active))
     }
 
+    /// Take in what PiGit or another Snout changed in the saved accounts. Says
+    /// whether anything did. The open session keeps its connection.
+    pub(super) fn reload_accounts(&mut self) -> bool {
+        let Some(store) = self.account_store else {
+            return false;
+        };
+        let changed = match store.reload() {
+            Ok(changed) => changed,
+            Err(error) => {
+                self.flash(format!("Could not read the accounts again: {error}"));
+                return false;
+            }
+        };
+        let is_changed = !changed.is_empty();
+        for (index, account) in changed {
+            match account {
+                Some(account) if index < self.options.accounts.len() => {
+                    self.options.accounts[index] = account;
+                }
+                Some(account) => {
+                    self.options.accounts.push(account);
+                    self.keys.push(None);
+                }
+                None => {
+                    self.options.accounts[index].listed = false;
+                    self.keys[index] = None;
+                }
+            }
+        }
+        is_changed
+    }
+
     pub(super) fn open_accounts(&mut self) {
+        self.reload_accounts();
         self.panel = Panel::Accounts(Accounts::at(self.account_cursor()));
     }
 
@@ -818,7 +859,7 @@ impl App<'_> {
 
 #[cfg(test)]
 mod tests {
-    use crate::accounts::{Account, Endpoint};
+    use crate::accounts::Endpoint;
 
     use super::*;
 
@@ -869,6 +910,17 @@ mod tests {
         // The mock provider shows only while it is the account in use.
         app.active = 0;
         assert_eq!(groups_names(&app)[0], "Mock");
+    }
+
+    #[test]
+    fn accounts_that_were_added_are_rows_of_their_own_under_one_name() {
+        let added = |kind: &str| Account {
+            kind: kind.to_owned(),
+            saved: true,
+            ..account("Work", AccountAccess::Keyring, None)
+        };
+        let app = super::super::tests::test_app_with(vec![added("qwen"), added("anthropic")]);
+        assert_eq!(groups(&app).len(), 2);
     }
 
     #[test]

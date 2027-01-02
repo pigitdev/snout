@@ -1107,7 +1107,7 @@ mod tests {
         vec![
             ProviderKind {
                 id: "qwen".to_owned(),
-                name: "Qwen".to_owned(),
+                name: "Alibaba".to_owned(),
                 summary: "DashScope region or Model Studio URL".to_owned(),
                 presets: vec![Preset {
                     label: "Singapore".to_owned(),

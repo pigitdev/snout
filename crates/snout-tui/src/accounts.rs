@@ -97,6 +97,12 @@ pub trait AccountStore {
     ) -> anyhow::Result<Account>;
     /// Forget a saved account and its key.
     fn remove(&self, account: usize) -> anyhow::Result<()>;
+    /// Read the saved accounts again, since PiGit or another Snout may have
+    /// changed them: each one that changed, by its number, or `None` for one
+    /// that was removed. New ones come after the others, in order.
+    fn reload(&self) -> anyhow::Result<Vec<(usize, Option<Account>)>> {
+        Ok(Vec::new())
+    }
     /// Remember the account chosen in `/accounts`, so Snout starts with it.
     fn select(&self, account: usize) -> anyhow::Result<()> {
         let _ = account;

@@ -11,13 +11,13 @@ use anyhow::{Context, Result, bail, ensure};
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 use snout::server::{ModelRegistry, SecretString};
+use snout_accounts::{self as accounts_file, SavedAccount};
 use snout_tui::{Account, AccountAccess, AccountDraft, KeyCheck, KeyTarget, Preset, ProviderKind};
 
-use super::super::accounts_file::{self, SavedAccount};
 use super::super::{
     ProviderArg, ProviderEnvFile, ProviderOptions, auth, model_catalogue, preferences,
 };
-use super::{DASHSCOPE_REGIONS, host_of, key_help, provider_options};
+use super::{host_of, key_help, provider_options};
 
 const NAME_LIMIT: usize = 40;
 
@@ -142,11 +142,11 @@ pub(super) fn provider_kinds() -> Vec<ProviderKind> {
     .map(|provider| {
         let default = provider.default_base_url();
         let presets = match provider {
-            ProviderArg::Qwen => DASHSCOPE_REGIONS
+            ProviderArg::Qwen => snout_accounts::ALIBABA
                 .iter()
-                .map(|(label, url)| Preset {
-                    label: (*label).to_owned(),
-                    url: (*url).to_owned(),
+                .map(|place| Preset {
+                    label: place.label.to_owned(),
+                    url: place.url.to_owned(),
                 })
                 .collect(),
             _ => default
@@ -158,7 +158,7 @@ pub(super) fn provider_kinds() -> Vec<ProviderKind> {
                 .collect(),
         };
         let summary = match provider {
-            ProviderArg::Qwen => "DashScope region or Model Studio URL".to_owned(),
+            ProviderArg::Qwen => "Model Studio region, plan or URL".to_owned(),
             ProviderArg::Compatible => "any server with /v1/chat/completions".to_owned(),
             _ => default.and_then(host_of).unwrap_or_default(),
         };
@@ -181,7 +181,7 @@ pub(super) fn saved_options(
     saved: &SavedAccount,
 ) -> Option<ProviderOptions> {
     let provider = provider_from_kind(&saved.provider).filter(|p| *p != ProviderArg::Mock)?;
-    auth::Scope::new(provider, &saved.base_url)?;
+    auth::scope(provider, &saved.base_url)?;
     let mut options = provider_options(template, provider);
     options.model = saved.model.clone();
     options.allow_model.clear();
@@ -230,6 +230,28 @@ fn find_saved<'a>(accounts: &'a [SavedAccount], wanted: &str) -> Result<&'a Save
             )
         }
     }
+}
+
+/// Which listed account `wanted` names: one added in `/accounts`, by its id or
+/// its name, or a provider's own by its name.
+pub(super) fn position(accounts: &[Account], hosts: &[HostAccount], wanted: &str) -> Result<usize> {
+    let wanted = wanted.trim();
+    let saved: Vec<SavedAccount> = hosts.iter().filter_map(|host| host.saved.clone()).collect();
+    let named = |name: &str| name.eq_ignore_ascii_case(wanted);
+    if saved
+        .iter()
+        .any(|saved| saved.id == wanted || named(&saved.name))
+    {
+        let id = &find_saved(&saved, wanted)?.id;
+        return hosts
+            .iter()
+            .position(|host| host.saved.as_ref().is_some_and(|saved| saved.id == *id))
+            .context("Unknown account");
+    }
+    accounts
+        .iter()
+        .position(|account| account.listed && named(&account.name))
+        .with_context(|| format!("No account is called {wanted}. See /accounts"))
 }
 
 /// The connection settings of the account added in `/accounts` that `wanted`
@@ -320,10 +342,25 @@ pub(super) fn check(
             return KeyCheck::Accepted(Vec::new());
         }
         // Keys go only where the keyring would keep them: https, or http on loopback.
-        match base.filter(|base| auth::Scope::new(provider, base).is_some()) {
+        match base.filter(|base| auth::scope(provider, base).is_some()) {
             Some(base) => model_catalogue::check_key(provider, &base, key).await,
             None => KeyCheck::Unchecked,
         }
+    })
+}
+
+/// Save a new key for the account `id`, and what is told of it in the file.
+pub(super) fn replace_key(file: &std::path::Path, id: &str, key: &SecretString) -> Result<()> {
+    accounts_file::update(file, |accounts| {
+        let entry = accounts
+            .iter_mut()
+            .find(|account| account.id == id)
+            .context("This account was removed in PiGit or in another Snout window")?;
+        auth::Scope::account(id)
+            .context("Invalid account id")?
+            .save(key)?;
+        entry.key_replaced(key);
+        Ok(())
     })
 }
 
@@ -354,17 +391,20 @@ impl Store {
             name.chars().count() <= NAME_LIMIT && !name.chars().any(char::is_control),
             "Use a name of at most {NAME_LIMIT} characters"
         );
+        // Two providers can each have a Work, and one provider has one.
         let state = self.shared.borrow();
         ensure!(
             !state.iter().enumerate().any(|(index, account)| {
                 Some(index) != except
                     && !account.removed
+                    && account.options.provider() == provider
                     && account.name().eq_ignore_ascii_case(name)
             }),
-            "Another account is called {name}"
+            "Another {} account is called {name}",
+            provider.display_name()
         );
         ensure!(
-            auth::Scope::new(provider, &draft.base_url).is_some(),
+            auth::scope(provider, &draft.base_url).is_some(),
             "Keys go only to https endpoints, or plain http on 127.0.0.1 or ::1"
         );
         if let Some(model) = &draft.model {
@@ -404,6 +444,8 @@ impl snout_tui::AccountStore for Store {
                 provider: kind_id(provider),
                 base_url: draft.base_url.trim().to_owned(),
                 model: draft.model.clone(),
+                ending: key.map(snout_accounts::ending),
+                ..SavedAccount::default()
             };
             // The key goes in first, so the file never lists an account whose key was lost.
             if let Some(key) = key {
@@ -451,6 +493,9 @@ impl snout_tui::AccountStore for Store {
             if draft.model.is_some() {
                 entry.model = draft.model.clone();
             }
+            if let Some(key) = key {
+                entry.key_replaced(key);
+            }
             Ok(entry.clone())
         })?;
         let options =
@@ -475,6 +520,43 @@ impl snout_tui::AccountStore for Store {
         })?;
         self.shared.borrow_mut()[index].removed = true;
         Ok(())
+    }
+
+    fn reload(&self) -> Result<Vec<(usize, Option<Account>)>> {
+        let Some(file) = &self.file else {
+            return Ok(Vec::new());
+        };
+        let mut left = snout_accounts::load(file)?;
+        let mut state = self.shared.borrow_mut();
+        let mut changed = Vec::new();
+        for (index, host) in state.iter_mut().enumerate() {
+            let Some(known) = host.saved.as_ref().filter(|_| !host.removed) else {
+                continue;
+            };
+            let Some(at) = left.iter().position(|saved| saved.id == known.id) else {
+                host.removed = true;
+                changed.push((index, None));
+                continue;
+            };
+            let saved = left.remove(at);
+            if saved == *known {
+                continue;
+            }
+            // An entry this Snout cannot use stays as it was last read.
+            if let Some(options) = saved_options(&self.template, &saved) {
+                changed.push((index, Some(saved_account(&options, &saved)?)));
+                host.options = options;
+                host.saved = Some(saved);
+            }
+        }
+        for saved in left {
+            let Some(options) = saved_options(&self.template, &saved) else {
+                continue;
+            };
+            changed.push((state.len(), Some(saved_account(&options, &saved)?)));
+            state.push(HostAccount::new(options, Some(saved)));
+        }
+        Ok(changed)
     }
 
     fn select(&self, index: usize) -> Result<()> {
@@ -514,6 +596,7 @@ mod tests {
             provider: provider.to_owned(),
             base_url: base_url.to_owned(),
             model: Some("qwen3-coder-plus".to_owned()),
+            ..SavedAccount::default()
         }
     }
 
@@ -563,6 +646,78 @@ mod tests {
     }
 
     #[test]
+    fn a_terminal_starts_with_an_account_by_id_or_by_name() {
+        let template = default_template();
+        let one = saved("openai-compatible", "http://127.0.0.1:8000/v1");
+        let mut two = one.clone();
+        two.id = "acc_000002".to_owned();
+        let hosts: Vec<_> = [&one, &two]
+            .map(|saved| {
+                HostAccount::new(
+                    saved_options(&template, saved).unwrap(),
+                    Some(saved.clone()),
+                )
+            })
+            .into();
+        let listed: Vec<_> = hosts
+            .iter()
+            .map(|host| saved_account(&host.options, host.saved.as_ref().unwrap()).unwrap())
+            .collect();
+        assert_eq!(position(&listed, &hosts, "acc_000002").unwrap(), 1);
+        let shared = position(&listed, &hosts, "qwen workspace").unwrap_err();
+        assert!(shared.to_string().contains("acc_7f3c9e, acc_000002"));
+        assert!(position(&listed, &hosts, "home").is_err());
+    }
+
+    #[test]
+    fn what_another_program_changed_is_read_again() {
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("accounts.toml");
+        let entry = |id: &str, name: &str| SavedAccount {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            ..saved("openai-compatible", "http://127.0.0.1:8000/v1")
+        };
+        let write = |entries: Vec<SavedAccount>| {
+            accounts_file::update(&file, |accounts| {
+                *accounts = entries;
+                Ok(())
+            })
+            .unwrap();
+        };
+        let store = Store {
+            shared: Rc::new(RefCell::new(Vec::new())),
+            template: default_template(),
+            file: Some(file.clone()),
+            default_file: None,
+        };
+        let reload = || {
+            snout_tui::AccountStore::reload(&store)
+                .unwrap()
+                .into_iter()
+                .map(|(index, account)| (index, account.map(|account| account.name)))
+                .collect::<Vec<_>>()
+        };
+        write(vec![entry("acc_1", "Work"), entry("acc_2", "Home")]);
+        assert_eq!(
+            reload(),
+            [(0, Some("Work".to_owned())), (1, Some("Home".to_owned()))]
+        );
+        assert!(reload().is_empty());
+
+        write(vec![entry("acc_2", "Client"), entry("acc_3", "Lab")]);
+        assert_eq!(
+            reload(),
+            [
+                (0, None),
+                (1, Some("Client".to_owned())),
+                (2, Some("Lab".to_owned()))
+            ]
+        );
+        assert!(reload().is_empty());
+    }
+
+    #[test]
     fn saved_accounts_keep_their_own_endpoint_and_model() {
         let template = default_template();
         let account = saved(
@@ -609,7 +764,7 @@ mod tests {
             assert!(provider_from_kind(&kind.id).is_some(), "{}", kind.id);
         }
         let qwen = kinds.iter().find(|kind| kind.id == "qwen").unwrap();
-        assert_eq!(qwen.presets.len(), 3);
+        assert_eq!(qwen.presets.len(), 7);
         assert!(
             kinds
                 .iter()

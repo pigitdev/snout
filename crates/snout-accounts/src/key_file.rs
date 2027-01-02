@@ -8,10 +8,10 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow, ensure};
-use snout::server::SecretString;
+use snout_primitives::SecretString;
 use zeroize::Zeroizing;
 
-use super::preferences;
+use crate::folder;
 
 const HEADER: &str = "# API keys Snout saved because this computer has no system keyring.\n\
 # Only you can read this file. Remove a key in /accounts or with `snout auth remove`.\n\n";
@@ -19,25 +19,25 @@ const HEADER: &str = "# API keys Snout saved because this computer has no system
 type Keys = BTreeMap<String, Zeroizing<String>>;
 
 /// Where Snout keeps keys on a computer without a system keyring.
-pub(super) fn path() -> Option<PathBuf> {
-    preferences::config_directory().map(|dir| dir.join("keys.toml"))
+pub(crate) fn path() -> Option<PathBuf> {
+    folder::config_directory().map(|dir| dir.join("keys.toml"))
 }
 
 /// The key saved under `name`, if any.
-pub(super) fn load(path: &Path, name: &str) -> Result<Option<SecretString>> {
+pub(crate) fn load(path: &Path, name: &str) -> Result<Option<SecretString>> {
     let mut keys = read(path)?;
     Ok(keys.remove(name).map(|key| SecretString::new(key.as_str())))
 }
 
 /// Save or replace the key under `name`.
-pub(super) fn save(path: &Path, name: &str, key: &SecretString) -> Result<()> {
+pub(crate) fn save(path: &Path, name: &str, key: &SecretString) -> Result<()> {
     update(path, |keys| {
         keys.insert(name.to_owned(), Zeroizing::new(key.expose().to_owned()));
     })
 }
 
 /// Remove the key under `name`. Says whether there was one.
-pub(super) fn remove(path: &Path, name: &str) -> Result<bool> {
+pub(crate) fn remove(path: &Path, name: &str) -> Result<bool> {
     update(path, |keys| keys.remove(name).is_some())
 }
 

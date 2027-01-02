@@ -59,7 +59,18 @@ impl App<'_> {
                     permission.reset_pointer();
                 }
             }
-            Event::FocusGained => self.focused = true,
+            Event::FocusGained => {
+                self.focused = true;
+                // PiGit may have changed the accounts meanwhile. An open form
+                // or menu keeps what it was drawn from.
+                if matches!(self.panel, Panel::Accounts(_)) {
+                    if self.reload_accounts() {
+                        self.open_accounts();
+                    }
+                } else if matches!(self.panel, Panel::Compose) {
+                    self.reload_accounts();
+                }
+            }
             Event::Paste(mut text) => {
                 self.quit_deadline = None;
                 self.menu_pointer.reset();

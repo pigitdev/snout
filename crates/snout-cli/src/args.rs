@@ -9,6 +9,7 @@ use snout::server::{
     AgentEvent, AgentEventRedactor, BoxFuture, Principal, ProviderCredential, ProviderCredentials,
     SecretString, Snout, SnoutBuilder,
 };
+use snout_accounts::names;
 use snout_agent::{PolicyEvaluator, ToolProfile};
 use snout_anthropic::AnthropicProvider;
 use snout_core::{Content, DecisionRequest, ModelRef, Redactor, SnoutResult, ThinkingLevel};
@@ -27,14 +28,11 @@ use crate::tools::{
     LocalJsonlSessionMetadataStore, builtin_tool_specs, resolve_tool_ids_with_extra,
 };
 
-mod accounts_file;
 mod auth;
-mod key_file;
 mod launcher;
 mod mcp;
 mod model_catalogue;
 mod models;
-mod names;
 mod preferences;
 mod tui;
 mod web_tools;
@@ -66,7 +64,7 @@ enum Command {
     /// Evaluate typed decision questions from a JSON request.
     Decide(DecisionArgs),
     /// Serve native Snout sessions over ACP v1 on stdin and stdout.
-    Acp(SessionOptions),
+    Acp(AcpArgs),
     /// Manage provider API keys in the operating system credential store.
     Auth(auth::AuthArgs),
     /// Inspect durable sessions in a workspace as JSON.
@@ -108,6 +106,17 @@ struct DecisionArgs {
     /// Override the full Decisions endpoint URL.
     #[arg(long)]
     endpoint: Option<String>,
+}
+
+#[derive(Debug, Args)]
+struct AcpArgs {
+    #[command(flatten)]
+    session: SessionOptions,
+    /// Connect with an account of `/accounts` or of PiGit, named by its id or
+    /// its name. It uses the account's endpoint, model and saved key; a
+    /// `--model` replaces only the model.
+    #[arg(long, value_name = "NAME OR ID", conflicts_with_all = ["provider", "env_file"])]
+    account: Option<String>,
 }
 
 #[derive(Debug, Parser)]
@@ -389,7 +398,7 @@ impl ProviderArg {
     fn display_name(self) -> &'static str {
         match self {
             Self::Mock => "Mock",
-            Self::Qwen => "Qwen",
+            Self::Qwen => "Alibaba",
             Self::Anthropic => "Anthropic",
             Self::Gemini => "Gemini",
             Self::OpenAi => "OpenAI",
@@ -591,8 +600,12 @@ pub async fn run() -> Result<()> {
         Command::Doctor(args) => doctor(args).await,
         Command::Run(args) => run_prompt(args).await,
         Command::Decide(args) => decide(args).await,
-        Command::Acp(options) => {
-            crate::acp::run(options.with_user_directories().with_host_mcp()?).await
+        Command::Acp(args) => {
+            let mut options = args.session.with_user_directories().with_host_mcp()?;
+            if let Some(account) = &args.account {
+                options.provider = tui::saved_account_options(&options.provider, account)?;
+            }
+            crate::acp::run(options).await
         }
         Command::Auth(args) => auth::run(args).await,
         Command::Session(args) => inspect_session(args).await,
@@ -660,7 +673,7 @@ async fn decide(args: DecisionArgs) -> Result<()> {
             .iter()
             .copied()
             .find(|provider| provider.model_namespace() == alias)?;
-        auth::Scope::new(selection, selection.default_base_url()?)
+        auth::scope(selection, selection.default_base_url()?)
     };
     let api_key = match provided {
         Some(key) => Some(key),
@@ -1490,7 +1503,7 @@ impl ProviderEnvFile {
         if let Some(key) = provider.environment_key() {
             return Ok(key);
         }
-        let saved = auth::Scope::configured(provider, self)
+        let saved = auth::configured_scope(provider, self)
             .map(|scope| scope.load())
             .transpose()?
             .flatten();

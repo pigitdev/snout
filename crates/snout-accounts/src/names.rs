@@ -10,7 +10,7 @@ const OLD_NAME: &str = "agk";
 
 /// `SNOUT_<setting>` from the environment, or `AGK_<setting>` without it. An
 /// empty one counts as unset.
-pub(super) fn variable(setting: &str) -> Option<OsString> {
+pub fn variable(setting: &str) -> Option<OsString> {
     prefer_new(
         env::var_os(format!("SNOUT_{setting}")),
         env::var_os(format!("AGK_{setting}")),
@@ -27,7 +27,7 @@ fn prefer_new(new: Option<OsString>, old: Option<OsString>) -> Option<OsString> 
 /// Snout's folder in `root`. A computer that has only the folder from before
 /// the rename keeps it, so its settings, accounts and trusted plans stay
 /// where they are, and an older `agk` beside this one sees the same ones.
-pub(super) fn folder(root: &Path) -> PathBuf {
+pub fn folder(root: &Path) -> PathBuf {
     let (new, old) = (root.join(NAME), root.join(OLD_NAME));
     if !new.exists() && old.is_dir() {
         old

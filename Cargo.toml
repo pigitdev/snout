@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/snout-accounts",
     "crates/snout-primitives",
     "crates/snout-cli",
     "crates/snout-agent",
@@ -32,6 +33,7 @@ missing_safety_doc = "deny"
 undocumented_unsafe_blocks = "deny"
 
 [workspace.dependencies]
+snout-accounts = { path = "crates/snout-accounts", version = "0.2.2" }
 snout-primitives = { path = "crates/snout-primitives", version = "0.2.2" }
 snout-agent = { path = "crates/snout-agent", version = "0.2.2" }
 snout-run = { path = "crates/snout-run", version = "0.2.2" }
