@@ -53,7 +53,7 @@ let snout = register_process_tools_with(builder, &root, &config)?.build()?;
 ```
 
 The `snout` CLI builds this config from the project's
-`.agenkitty/config.toml`. Commands can always write to the workspace and
+`.snout/config.toml`. Commands can always write to the workspace and
 `/tmp`. Two keys widen that:
 
 ```toml

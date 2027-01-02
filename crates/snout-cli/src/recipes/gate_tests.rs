@@ -9,7 +9,7 @@ const FILE: &str = "[test]\ndefault = [\"just test\"]\n";
 
 fn repository(text: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("a folder");
-    std::fs::create_dir(dir.path().join(".agenkitty")).expect("Snout's folder");
+    std::fs::create_dir(dir.path().join(".snout")).expect("Snout's folder");
     std::fs::write(dir.path().join(RECIPES_FILE), text).expect("the recipes");
     dir
 }
@@ -90,10 +90,10 @@ fn every_way_of_editing_the_recipes_is_seen() {
     let dir = repository(FILE);
     let root = dir.path();
     for path in [
-        ".agenkitty/recipes.toml",
-        "./.agenkitty/recipes.toml",
-        "src/../.agenkitty/recipes.toml",
-        ".Agenkitty/Recipes.toml",
+        ".snout/recipes.toml",
+        "./.snout/recipes.toml",
+        "src/../.snout/recipes.toml",
+        ".Snout/Recipes.toml",
     ] {
         assert!(is_recipes_path(root, path), "{path}");
     }
@@ -106,18 +106,18 @@ fn every_way_of_editing_the_recipes_is_seen() {
     assert_eq!(
         after(
             "fs.write",
-            json!({"path": ".agenkitty/recipes.toml", "content": "x"})
+            json!({"path": ".snout/recipes.toml", "content": "x"})
         ),
         some("x")
     );
     assert_eq!(
         after(
             "fs.append",
-            json!({"path": ".agenkitty/recipes.toml", "content": "x"})
+            json!({"path": ".snout/recipes.toml", "content": "x"})
         ),
         some(&format!("{FILE}x"))
     );
-    let patch = "*** Begin Patch\n*** Update File: .agenkitty/recipes.toml\n@@\n-default = [\"just test\"]\n+default = [\"just check\"]\n*** End Patch\n";
+    let patch = "*** Begin Patch\n*** Update File: .snout/recipes.toml\n@@\n-default = [\"just test\"]\n+default = [\"just check\"]\n*** End Patch\n";
     assert_eq!(
         after("patch.apply", json!({"patch": patch})),
         some("[test]\ndefault = [\"just check\"]\n")
@@ -125,7 +125,7 @@ fn every_way_of_editing_the_recipes_is_seen() {
     assert_eq!(
         after(
             "fs.move",
-            json!({"source": "a", "destination": ".agenkitty/recipes.toml"})
+            json!({"source": "a", "destination": ".snout/recipes.toml"})
         ),
         Some(None)
     );

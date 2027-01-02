@@ -17,7 +17,7 @@ merges it only when the person asks, and allows it.
 
 `action: commit` works on this machine only.
 
-- It runs the commands under `[ship] before` in `.agenkitty/recipes.toml`
+- It runs the commands under `[ship] before` in `.snout/recipes.toml`
   (RFC-130) first. When one fails, nothing is committed and no branch is made.
 - On the base branch it makes the branch the agent named. Elsewhere it commits
   to the branch that is checked out.
@@ -94,7 +94,7 @@ when the branch is merged or gone from the remote.
 
 A ship is one JSON file in the user's data folder,
 `ships/<workspace>/<id>.json`, and so is its checkout. Board 16 had it in
-`.agenkitty/ships/`; there, a repository could bring a ship of its own along,
+`.snout/ships/`; there, a repository could bring a ship of its own along,
 with a permission to push nobody gave.
 
 A ship at work when Snout stops goes on with the next session in its workspace.

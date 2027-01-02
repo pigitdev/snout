@@ -1406,7 +1406,7 @@ async fn legacy_sessions_keep_their_tool_ceiling_and_recover_a_torn_metadata_wri
 
     let dir = tempfile::tempdir().unwrap();
     let cwd = dir.path().canonicalize().unwrap();
-    let root = cwd.join(".agenkitty/sessions");
+    let root = cwd.join(".snout/sessions");
     let runner = FrameworkRunner::mock_for_project_with_session_root(&cwd, &root).unwrap();
     let report = runner
         .run_prompt(AgentRunOptions {
@@ -1581,7 +1581,7 @@ async fn tool_profiles_respect_current_workspace_policy_and_the_saved_ceiling() 
     let files = ["--tools", "fs.read,fs.write"];
     let mut client = Client::launch_with_args(&cwd, None, &files, TIMEOUT).await;
     let session_id = client.open(&cwd).await;
-    let config = cwd.join(".agenkitty/config.toml");
+    let config = cwd.join(".snout/config.toml");
     std::fs::write(&config, "[policy]\nwrite_mode = \"deny\"\n").unwrap();
 
     let discovery = wiremock::MockServer::start().await;
@@ -2373,7 +2373,7 @@ async fn a_plan_draft_is_part_of_its_session_and_waits_there_after_a_restart() {
     let (_, dismissed) = statuses_until(&mut restarted, 5).await;
     assert_eq!(dismissed["result"]["draftId"], draft.as_str());
     restarted.shutdown().await;
-    let saved = cwd.join(".agenkitty/sessions/plan-drafts");
+    let saved = cwd.join(".snout/sessions/plan-drafts");
     let left: Vec<_> = std::fs::read_dir(&saved)
         .unwrap()
         .map(|entry| entry.unwrap().file_name())

@@ -37,7 +37,7 @@ impl LocalJsonlMemoryStore {
         // Reject a symlinked root before following it: `create_dir_all` and
         // `canonicalize` both resolve the link, so a check after canonicalizing
         // would only ever see the (non-symlink) target and wave it through. A
-        // checked-out `.agenkitty/.../memory` symlink could otherwise redirect
+        // checked-out `.snout/.../memory` symlink could otherwise redirect
         // the log outside the intended root.
         if let Ok(metadata) = fs::symlink_metadata(root)
             && metadata.file_type().is_symlink()

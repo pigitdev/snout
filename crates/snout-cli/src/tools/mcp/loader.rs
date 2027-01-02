@@ -1,4 +1,4 @@
-//! Loading MCP server configuration from `.agenkitty/mcp.json` (Phase 7).
+//! Loading MCP server configuration from `.snout/mcp.json` (Phase 7).
 //!
 //! The on-disk format uses the familiar **`mcpServers`** object shape (the same
 //! shape other harnesses use, so an existing config pastes in) mapped onto the
@@ -54,9 +54,9 @@ use super::config::{
 };
 
 /// Conventional project-relative path to the MCP config file.
-pub const MCP_CONFIG_PATH: &str = ".agenkitty/mcp.json";
+pub const MCP_CONFIG_PATH: &str = ".snout/mcp.json";
 
-/// The parsed `.agenkitty/mcp.json` file (the `mcpServers` shape).
+/// The parsed `.snout/mcp.json` file (the `mcpServers` shape).
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct McpServersFile {
     /// Configured servers keyed by name. Order is not significant; the runtime
@@ -133,7 +133,7 @@ impl McpServersFile {
     /// Parse the `mcpServers` JSON document.
     pub fn from_json_str(json: &str) -> SnoutResult<Self> {
         serde_json::from_str(json)
-            .map_err(|err| SnoutError::config(format!("invalid .agenkitty/mcp.json: {err}")))
+            .map_err(|err| SnoutError::config(format!("invalid .snout/mcp.json: {err}")))
     }
 
     /// Convert the parsed file into the internal [`McpServerConfig`] set,
@@ -269,11 +269,11 @@ fn validate_spawn_command(name: &str, command: &str) -> SnoutResult<()> {
     Ok(())
 }
 
-/// Load + parse `.agenkitty/mcp.json` under `dir`, returning the configured
+/// Load + parse `.snout/mcp.json` under `dir`, returning the configured
 /// servers. A **missing** file is not an error — it yields an empty set (MCP is
 /// opt-in). A present-but-malformed file is a `config` error.
 pub fn load_mcp_config(dir: &Path) -> SnoutResult<Vec<McpServerConfig>> {
-    let path = dir.join(MCP_CONFIG_PATH);
+    let path = snout_agent::folder::project_file(dir, "mcp.json");
     if !path.exists() {
         return Ok(Vec::new());
     }
@@ -414,7 +414,7 @@ mod tests {
     #[test]
     fn loads_from_disk() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join(".agenkitty")).unwrap();
+        std::fs::create_dir_all(dir.path().join(".snout")).unwrap();
         std::fs::write(
             dir.path().join(MCP_CONFIG_PATH),
             r#"{ "mcpServers": { "s": { "command": "srv" } } }"#,

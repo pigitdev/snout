@@ -653,8 +653,8 @@ fn drafted(draft: &str, session: &str) -> serde_json::Value {
     frame["params"]["result"] = json!({
         "slug": "stacked-reviews",
         "title": "Stacked reviews",
-        "path": ".agenkitty/plans/stacked-reviews.md",
-        "scriptPath": ".agenkitty/plans/stacked-reviews.js",
+        "path": ".snout/plans/stacked-reviews.md",
+        "scriptPath": ".snout/plans/stacked-reviews.js",
         "taskCount": 6,
         "groupCount": 3,
         "openQuestionCount": 1

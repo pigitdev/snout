@@ -3,7 +3,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 /// Repository-relative directory holding plan documents and scripts.
-pub const PLANS_DIR: &str = ".agenkitty/plans";
+pub const PLANS_DIR: &str = ".snout/plans";
 
 /// ACP extension method for drafting a plan through the session's agent loop.
 pub const PLAN_DRAFT_REQUEST: &str = "_snout/plan/draft";
@@ -522,7 +522,7 @@ impl ProgressNote {
     }
 }
 
-/// A parsed plan Markdown document (`.agenkitty/plans/<slug>.md`).
+/// A parsed plan Markdown document (`.snout/plans/<slug>.md`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Plan {
     pub front_matter: PlanFrontMatter,

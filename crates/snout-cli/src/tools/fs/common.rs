@@ -175,6 +175,7 @@ pub(crate) fn is_protected_path(path: &Path) -> bool {
                     | ".gitmodules"
                     | ".github"
                     | ".gitlab-ci.yml"
+                    | ".snout"
                     | ".agenkitty"
                     | ".agents"
                     | ".codex"

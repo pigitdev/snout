@@ -23,7 +23,7 @@ type Files = BTreeMap<String, String>;
 type Change = BTreeMap<String, Option<String>>;
 
 /// Files under this folder are never part of a line's work.
-const OWN: &str = ".agenkitty";
+const OWN: [&str; 2] = [".snout", ".agenkitty"];
 
 /// A call the answer received, in the order received.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -781,7 +781,7 @@ fn apply(files: &mut Files, change: &Change) {
 }
 
 fn is_own(path: &str) -> bool {
-    path == OWN || path.starts_with(&format!("{OWN}/"))
+    OWN.contains(&path.split('/').next().unwrap_or(path))
 }
 
 /// Every file under `root` but Git's own folder, by its path in `root`.

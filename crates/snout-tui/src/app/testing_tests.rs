@@ -9,7 +9,7 @@ const FILE: &str = "[test]\ndefault = [\"just test\"]\n\n[[test.scope]]         
 
 fn repository(text: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("a folder");
-    std::fs::create_dir(dir.path().join(".agenkitty")).expect("Snout's folder");
+    std::fs::create_dir(dir.path().join(".snout")).expect("Snout's folder");
     std::fs::write(dir.path().join(RECIPES_FILE), text).expect("the recipes");
     dir
 }
@@ -32,7 +32,7 @@ fn recipes_open_beside_the_conversation_with_a_line_in_it() {
         "{screen}"
     );
     assert!(screen.contains("≡ recipes.toml  ×"), "{screen}");
-    assert!(screen.contains(".agenkitty/ · in the repo"), "{screen}");
+    assert!(screen.contains(".snout/ · in the repo"), "{screen}");
     assert!(screen.contains("name = \"site\""), "{screen}");
     assert!(screen.contains("e edit in $EDITOR"), "{screen}");
 

@@ -103,7 +103,7 @@ fn fixture() -> Fixture {
     let dir = tempfile::tempdir().expect("a temporary folder");
     let root = dir.path().canonicalize().expect("the folder resolves");
     let repo = root.join("repo");
-    std::fs::create_dir_all(repo.join(".agenkitty/plans")).expect("the plans folder");
+    std::fs::create_dir_all(repo.join(".snout/plans")).expect("the plans folder");
     git(&repo, &["init", "--quiet", "--initial-branch", "main"]);
     for (key, value) in [
         ("user.name", "Plan Test"),
@@ -115,8 +115,8 @@ fn fixture() -> Fixture {
     std::fs::write(repo.join("README.md"), "A test repository.\n").expect("the readme");
     git(&repo, &["add", "README.md"]);
     git(&repo, &["commit", "--quiet", "-m", "init"]);
-    std::fs::write(repo.join(".agenkitty/plans/three.md"), PLAN).expect("the plan");
-    std::fs::write(repo.join(".agenkitty/plans/three.js"), SCRIPT).expect("the script");
+    std::fs::write(repo.join(".snout/plans/three.md"), PLAN).expect("the plan");
+    std::fs::write(repo.join(".snout/plans/three.js"), SCRIPT).expect("the script");
     Fixture {
         _dir: dir,
         worktrees: root.join("data/worktrees"),
@@ -244,7 +244,7 @@ fn request(fixture: &Fixture, profile: ToolProfile) -> RunRequest {
 fn harness(fixture: &Fixture, task_two_fails: bool) -> Arc<dyn AgentHarness> {
     Arc::new(SnoutHarness::new(Arc::new(MockRunners {
         provider: provider(task_two_fails),
-        sessions: fixture.repo.join(".agenkitty/sessions"),
+        sessions: fixture.repo.join(".snout/sessions"),
     })))
 }
 
@@ -320,11 +320,11 @@ fn allow_everything(card: &RunCard) -> Reply {
 }
 
 fn plan_text(fixture: &Fixture) -> String {
-    std::fs::read_to_string(fixture.repo.join(".agenkitty/plans/three.md")).expect("the plan reads")
+    std::fs::read_to_string(fixture.repo.join(".snout/plans/three.md")).expect("the plan reads")
 }
 
 fn task_starts(fixture: &Fixture, task: u32) -> usize {
-    RunLog::new(fixture.repo.join(".agenkitty/plans/three.log.jsonl"))
+    RunLog::new(fixture.repo.join(".snout/plans/three.log.jsonl"))
         .read()
         .expect("the log reads")
         .into_iter()
@@ -375,10 +375,7 @@ async fn a_three_group_plan_runs_to_done_on_its_own_branch() {
         assert_eq!(shown, name);
     }
     assert_eq!(git(&fixture.repo, &["log", "--format=%s", "main"]), "init");
-    assert_eq!(
-        git(&fixture.repo, &["status", "--porcelain"]),
-        "?? .agenkitty/"
-    );
+    assert_eq!(git(&fixture.repo, &["status", "--porcelain"]), "?? .snout/");
     assert_eq!(
         git(&fixture.repo, &["branch", "--list", "plan/three.*"]),
         ""
@@ -541,7 +538,7 @@ async fn a_blocked_task_waits_on_a_card_without_running_again() {
     }
     let harness = Arc::new(SnoutHarness::new(Arc::new(MockRunners {
         provider,
-        sessions: fixture.repo.join(".agenkitty/sessions"),
+        sessions: fixture.repo.join(".snout/sessions"),
     })));
     let lock = RunLock::take(&fixture.repo, "three").expect("the plan is free");
     let (status, cards, _) = run_to_end(
@@ -608,7 +605,7 @@ impl AgentHarness for Recorder {
 #[tokio::test]
 async fn a_task_works_toward_its_brief_and_a_retry_thinks_harder() {
     let fixture = fixture();
-    let plan = fixture.repo.join(".agenkitty/plans/three.md");
+    let plan = fixture.repo.join(".snout/plans/three.md");
     let text = std::fs::read_to_string(&plan).expect("the plan");
     std::fs::write(
         &plan,
@@ -680,7 +677,7 @@ async fn a_plan_check_with_no_owning_task_goes_to_the_person() {
         "{cards:#?}"
     );
     assert_eq!(checker.0.load(Ordering::SeqCst), 2, "retried by the person");
-    let fixed = RunLog::new(fixture.repo.join(".agenkitty/plans/three.log.jsonl"))
+    let fixed = RunLog::new(fixture.repo.join(".snout/plans/three.log.jsonl"))
         .read()
         .expect("the log reads")
         .into_iter()
@@ -697,7 +694,7 @@ async fn a_workers_thread_reads_back_from_the_session_that_ran_the_plan() {
     let fixture = fixture();
     let runners = MockRunners {
         provider: provider(false),
-        sessions: fixture.repo.join(".agenkitty/sessions"),
+        sessions: fixture.repo.join(".snout/sessions"),
     };
     let (runner, mut options) = runners.runner(&fixture.repo, None).await.expect("a runner");
     options.prompt = "plan it".to_owned();
@@ -825,12 +822,12 @@ fn provider_with(rules: &[(&str, &str)]) -> MockProvider {
 fn harness_with(fixture: &Fixture, provider: MockProvider) -> Arc<dyn AgentHarness> {
     Arc::new(SnoutHarness::new(Arc::new(MockRunners {
         provider,
-        sessions: fixture.repo.join(".agenkitty/sessions"),
+        sessions: fixture.repo.join(".snout/sessions"),
     })))
 }
 
 fn events(fixture: &Fixture) -> Vec<RunEvent> {
-    RunLog::new(fixture.repo.join(".agenkitty/plans/three.log.jsonl"))
+    RunLog::new(fixture.repo.join(".snout/plans/three.log.jsonl"))
         .read()
         .expect("the log reads")
         .into_iter()
@@ -1022,7 +1019,7 @@ async fn deleting_a_plan_takes_its_files_worktrees_and_branches_without_work() {
         .expect("the plan is deleted");
     assert!(deleted.kept.is_empty(), "{deleted:?}");
     assert_eq!(branches(&fixture), "main");
-    let plans = fixture.repo.join(".agenkitty/plans");
+    let plans = fixture.repo.join(".snout/plans");
     assert_eq!(
         std::fs::read_dir(&plans).expect("the folder reads").count(),
         0,
@@ -1055,7 +1052,7 @@ async fn deleting_a_plan_keeps_a_branch_with_its_work() {
         .expect("the plan is deleted");
     assert_eq!(deleted.kept, ["plan/three"]);
     assert_eq!(branches(&fixture), "main\nplan/three");
-    assert!(!fixture.repo.join(".agenkitty/plans/three.md").exists());
+    assert!(!fixture.repo.join(".snout/plans/three.md").exists());
 }
 
 /// Workers can't start, and the coordinator asked about them never answers.
@@ -1172,7 +1169,7 @@ fn conflicting_provider() -> MockProvider {
 async fn a_task_whose_work_conflicts_with_its_group_runs_again_on_top_of_the_rest() {
     let fixture = fixture();
     std::fs::write(
-        fixture.repo.join(".agenkitty/plans/three.js"),
+        fixture.repo.join(".snout/plans/three.js"),
         SCRIPT.replace("await check(\"test -f one.txt\")\n", ""),
     )
     .expect("the script");
@@ -1285,7 +1282,7 @@ async fn dropping_a_task_has_the_coordinator_look_at_the_groups_after_it() {
 async fn a_plan_whose_goal_isnt_met_gets_new_tasks_and_ends_when_it_is() {
     let fixture = fixture();
     std::fs::write(
-        fixture.repo.join(".agenkitty/plans/three.md"),
+        fixture.repo.join(".snout/plans/three.md"),
         PLAN.replace("answers: not-critical", "answers: all"),
     )
     .expect("the plan");
@@ -1347,7 +1344,7 @@ async fn a_plan_whose_goal_isnt_met_gets_new_tasks_and_ends_when_it_is() {
 async fn a_task_on_a_model_the_account_cant_run_moves_to_one_it_can() {
     let fixture = fixture();
     std::fs::write(
-        fixture.repo.join(".agenkitty/plans/three.js"),
+        fixture.repo.join(".snout/plans/three.js"),
         SCRIPT.replace(
             "task(1, \"local/default\", \"low\")",
             "task(1, \"local/gone\", \"low\")",
@@ -1425,7 +1422,7 @@ fn left_behind(fixture: &Fixture) -> String {
         .expect("the repository is in a folder")
         .display()
         .to_string();
-    let log = std::fs::read_to_string(fixture.repo.join(".agenkitty/plans/three.log.jsonl"))
+    let log = std::fs::read_to_string(fixture.repo.join(".snout/plans/three.log.jsonl"))
         .expect("the log reads");
     for line in log.lines() {
         let mut value: serde_json::Value = serde_json::from_str(line).expect("a line reads");
@@ -1445,7 +1442,7 @@ async fn a_scripted_run_leaves_the_same_refs_commits_and_log() {
     let fixture = fixture();
     // One task at a time, so the log's lines come in one order.
     std::fs::write(
-        fixture.repo.join(".agenkitty/plans/three.md"),
+        fixture.repo.join(".snout/plans/three.md"),
         PLAN.replace("at_once: 2", "at_once: 1"),
     )
     .expect("the plan");
@@ -1554,7 +1551,7 @@ async fn a_plan_runs_to_done_on_an_answer_that_keeps_its_work_in_memory() {
 async fn on_the_answer_in_memory_a_conflicting_task_runs_again_on_top_of_the_rest() {
     let fixture = fixture();
     std::fs::write(
-        fixture.repo.join(".agenkitty/plans/three.js"),
+        fixture.repo.join(".snout/plans/three.js"),
         SCRIPT.replace("await check(\"test -f one.txt\")\n", ""),
     )
     .expect("the script");
@@ -1683,12 +1680,12 @@ impl AgentHarness for BatchHarness {
 async fn a_tries_hooks_hear_each_tool_call_and_batch_and_lead_its_prompt() {
     let fixture = fixture();
     std::fs::write(
-        fixture.repo.join(".agenkitty/plans/three.md"),
+        fixture.repo.join(".snout/plans/three.md"),
         PLAN.replace("at_once: 2", "at_once: 1"),
     )
     .expect("the plan");
     std::fs::write(
-        fixture.repo.join(".agenkitty/plans/three.js"),
+        fixture.repo.join(".snout/plans/three.js"),
         SCRIPT.replace("await check(\"test -f one.txt\")\n", ""),
     )
     .expect("the script");
@@ -1814,7 +1811,7 @@ async fn a_call_the_person_refused_never_reaches_the_answer() {
     let fixture = fixture();
     // Nothing gets written, so there is nothing for a check to find.
     std::fs::write(
-        fixture.repo.join(".agenkitty/plans/three.js"),
+        fixture.repo.join(".snout/plans/three.js"),
         SCRIPT.replace("await check(\"test -f one.txt\")\n", ""),
     )
     .expect("the script");
@@ -1960,7 +1957,7 @@ async fn a_log_from_before_host_records_carries_on_to_the_end() {
         base = base,
         worktrees = serde_json::to_string(&worktrees).expect("a path"),
     );
-    std::fs::write(fixture.repo.join(".agenkitty/plans/three.log.jsonl"), old).expect("the log");
+    std::fs::write(fixture.repo.join(".snout/plans/three.log.jsonl"), old).expect("the log");
     let lock = RunLock::take(&fixture.repo, "three").expect("the plan is free");
     let (status, _, _) = run_to_end(
         &fixture,

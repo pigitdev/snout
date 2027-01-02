@@ -2,7 +2,7 @@
 name: plan
 description: >-
   Use when asked to plan work for several agents: /plan, a plan file under
-  .agenkitty/plans/, splitting a request into tasks and groups that take
+  .snout/plans/, splitting a request into tasks and groups that take
   turns, choosing a model and effort for each task, or writing the plan's
   script. Keeps every plan inside the limits the user set, and records why
   each choice was made (RFC-122).
@@ -15,7 +15,7 @@ carry out. The user reads the plan before
 anything runs, so write it for them first. Full design:
 `rfcs/rfc-122-plan.md`.
 
-A plan is two files under `.agenkitty/plans/`:
+A plan is two files under `.snout/plans/`:
 
 - `<slug>.md`: the plan document;
 - `<slug>.js`: the script.

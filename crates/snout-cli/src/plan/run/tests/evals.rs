@@ -76,7 +76,7 @@ fn judged_by(commands: &[&str]) -> Fixture {
         "  Put one.txt at the root.\n",
         &format!("  Put one.txt at the root.\n{evals}"),
     );
-    std::fs::write(fixture.repo.join(".agenkitty/plans/three.md"), plan).expect("the plan");
+    std::fs::write(fixture.repo.join(".snout/plans/three.md"), plan).expect("the plan");
     fixture
 }
 
@@ -125,7 +125,7 @@ async fn a_failed_eval_goes_back_to_its_agent_and_a_second_try_passes() -> Resul
         "  Put one.txt at the root.\n",
         &format!("  Put one.txt at the root.\n  Eval: test -f one.txt\n  Eval: {command}\n"),
     );
-    std::fs::write(fixture.repo.join(".agenkitty/plans/three.md"), plan)?;
+    std::fs::write(fixture.repo.join(".snout/plans/three.md"), plan)?;
 
     let worker = Arc::new(Worker::default());
     let (status, _, lock) = run(&fixture, &worker, Arc::new(SandboxChecker), no_card).await?;
@@ -151,7 +151,7 @@ async fn a_failed_eval_goes_back_to_its_agent_and_a_second_try_passes() -> Resul
 
     // The outputs stay to read; the slots give back their room.
     let progress = Progress::read(&RunLog::new(
-        fixture.repo.join(".agenkitty/plans/three.log.jsonl"),
+        fixture.repo.join(".snout/plans/three.log.jsonl"),
     ))?;
     let worktrees = progress.setup.context("the run began")?.worktrees;
     assert!(
@@ -182,7 +182,7 @@ async fn an_eval_that_couldnt_run_waits_on_the_person_and_can_be_taken_unchecked
     let fixture = judged_by(&["true"]);
     // The plan's own check needs no shell here.
     let script = SCRIPT.replace("await check(\"test -f one.txt\")\n", "");
-    std::fs::write(fixture.repo.join(".agenkitty/plans/three.js"), script)?;
+    std::fs::write(fixture.repo.join(".snout/plans/three.js"), script)?;
     let asked = AtomicUsize::new(0);
     let worker = Arc::new(Worker::default());
     let (status, cards, _) = run(&fixture, &worker, Arc::new(NoSandbox), |card| {

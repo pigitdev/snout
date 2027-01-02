@@ -363,7 +363,7 @@ impl McpRuntime {
         Ok(Arc::new(resolver))
     }
 
-    /// Build a runtime from a `.agenkitty/mcp.json` (`mcpServers` shape) under
+    /// Build a runtime from a `.snout/mcp.json` (`mcpServers` shape) under
     /// `dir`. A missing file yields an empty runtime (MCP is opt-in); a present
     /// but malformed file is a `config` error. The sandbox root is set to `dir`.
     pub fn from_config_dir(dir: impl Into<PathBuf>) -> SnoutResult<Self> {

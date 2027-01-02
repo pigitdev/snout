@@ -83,11 +83,7 @@ async fn a_saved_draft_writes_its_plan_and_tells_its_session() {
     assert_eq!(heard[1]["sessionId"], parent.as_str());
 
     // The plan is written, so nothing is left to carry on.
-    assert!(
-        dir.path()
-            .join(".agenkitty/plans/stacked-reviews.md")
-            .exists()
-    );
+    assert!(dir.path().join(".snout/plans/stacked-reviews.md").exists());
     assert!(store.load(&record.id).unwrap().is_none());
     assert!(store.list().is_empty());
     let (_, events) = runner.session_replay(&parent).await.unwrap();

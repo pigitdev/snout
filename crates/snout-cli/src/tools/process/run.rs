@@ -381,7 +381,7 @@ impl ProcessRunTool {
              again with `sandbox_permissions: \"require_escalated\"` and a `justification`: the \
              user is asked to run it outside the sandbox. To widen the sandbox for good, the user \
              can add folders to `writable_roots` under [workspace], or set `network = true` under \
-             [sandbox], in .agenkitty/config.toml. Environment changes such as --target-dir do \
+             [sandbox], in .snout/config.toml. Environment changes such as --target-dir do \
              not move files that a tool's own config places elsewhere.",
         );
         Some(note)

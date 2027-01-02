@@ -210,11 +210,11 @@ impl ProviderWeb {
     fn search_model_hint(&self, model: &str) -> String {
         if self.limits.search_model.is_some() {
             format!(
-                "check that {model} can search the web, or change [web] search_model in .agenkitty/config.toml"
+                "check that {model} can search the web, or change [web] search_model in .snout/config.toml"
             )
         } else {
             format!(
-                "{model} may not support web search; set [web] search_model in .agenkitty/config.toml to a model that does"
+                "{model} may not support web search; set [web] search_model in .snout/config.toml to a model that does"
             )
         }
     }
@@ -223,7 +223,7 @@ impl ProviderWeb {
     fn ensure_search_model(&self) -> SnoutResult<()> {
         if self.listed_without_search(&self.model) {
             return Err(SnoutError::config(format!(
-                "{} cannot search the web; set [web] search_model in .agenkitty/config.toml to a model that can",
+                "{} cannot search the web; set [web] search_model in .snout/config.toml to a model that can",
                 self.model
             )));
         }
@@ -376,7 +376,7 @@ impl ProviderWeb {
         };
         known.ok_or_else(|| {
             SnoutError::config(format!(
-                "the model list gives no output limit for {model}; set [web] max_output_tokens in .agenkitty/config.toml"
+                "the model list gives no output limit for {model}; set [web] max_output_tokens in .snout/config.toml"
             ))
         })
     }
@@ -490,7 +490,7 @@ impl Answer {
                 format!("{} did not search the web", passed.join(", "))
             };
             self.note = Some(format!(
-                "{skipped}, so {model} from the same plan searched instead. Snout keeps using {model} for web search with this endpoint; to choose the model, set [web] search_model in .agenkitty/config.toml.",
+                "{skipped}, so {model} from the same plan searched instead. Snout keeps using {model} for web search with this endpoint; to choose the model, set [web] search_model in .snout/config.toml.",
                 model = self.model
             ));
         }
@@ -630,7 +630,7 @@ impl ProviderWeb {
             Some(Ok(answer)) if passed.len() == 1 => answer.require_sources(hint),
             Some(Err(status)) if passed.len() == 1 => Err(status_error(status, Some(hint()))),
             _ => Err(SnoutError::provider(format!(
-                "none of the plan's models searched the web ({}); set [web] search_model in .agenkitty/config.toml to a model that can",
+                "none of the plan's models searched the web ({}); set [web] search_model in .snout/config.toml to a model that can",
                 passed.join(", ")
             ))),
         }
@@ -720,7 +720,7 @@ impl AiTool for StartResearchTool {
                         "background":true,"store":true
                     })),
                     Some(format!(
-                        "check that the Deep Research agent {agent} is available, or set [web] research_agent in .agenkitty/config.toml"
+                        "check that the Deep Research agent {agent} is available, or set [web] research_agent in .snout/config.toml"
                     )),
                 )
                 .await?;

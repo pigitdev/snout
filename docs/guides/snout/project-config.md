@@ -1,6 +1,6 @@
 # Project configuration
 
-Snout reads `.agenkitty/config.toml` in the project root. The file is optional: without it, every setting has its default. Snout rejects an unknown or misspelled key with an error that names the file, so a typo never runs under the defaults. `snout doctor` reports whether the file is valid.
+Snout reads `.snout/config.toml` in the project root. The file is optional: without it, every setting has its default. Snout rejects an unknown or misspelled key with an error that names the file, so a typo never runs under the defaults. `snout doctor` reports whether the file is valid.
 
 Each section can be partial. A key that is left out keeps its default.
 
@@ -122,7 +122,7 @@ A task in a plan can name commands that must pass on its own commit before it co
 | `shutdown_wait_seconds` | no limit | When Snout's client goes away, such as when the TUI quits, how long Snout waits for a session's cancelled turns to stop and its MCP servers to close. If unset, Snout waits until they have. |
 | `model_silence_seconds` | no limit | How long a model request can go without any output from the provider before Snout fails it. This covers the time before a streamed reply starts and each gap between its parts. A reply that doesn't stream sends nothing until it's complete, and some models send nothing while they think, so leave room for both. If unset, Snout waits as long as the model takes. A failed request fails the turn; in a plan, the task then goes to the coordinator like any other failure. |
 
-This release also reads the `id`, `model`, `instructions`, `tools`, and `max_steps_per_turn` keys but does not use them. Choose the model with `--model` or in the TUI. Snout reads instructions from `AGENTS.md` and `.agenkitty/instructions.md`.
+This release also reads the `id`, `model`, `instructions`, `tools`, and `max_steps_per_turn` keys but does not use them. Choose the model with `--model` or in the TUI. Snout reads instructions from `AGENTS.md` and `.snout/instructions.md`.
 
 ## Settings outside this file
 

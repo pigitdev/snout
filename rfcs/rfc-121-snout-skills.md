@@ -12,7 +12,7 @@ Snout gains first-class support for **Agent Skills** — the open standard
 consumption modes:
 
 1. **Library mode.** A new, dependency-light crate `snout-skills` that any Rust host
-   (the Snout runtime, the downstream AgenKitty app, CI tooling) embeds directly:
+   (the Snout runtime, the downstream Snout app, CI tooling) embeds directly:
    discover skill directories, validate `SKILL.md` against the spec, render a
    byte-budgeted index for system-prompt injection, and serve skill bodies and bundled
    resources on demand.
@@ -44,7 +44,7 @@ marketplace as a later phase. The runtime already has the hard part — capabili
 default-deny admission, secret handles, per-principal isolation, the `AiTool` /
 `register_dyn` seam — but no packaging layer: today there is no way to hand Snout a
 folder of procedures and have agents discover and use them. Meanwhile the downstream
-AgenKitty app already ships "Skills" UI stubs (a prefs rail entry and a composer menu
+Snout app already ships "Skills" UI stubs (a prefs rail entry and a composer menu
 item, both wired to "coming soon") waiting on exactly this subsystem.
 
 The two-mode requirement is load-bearing, not incidental:
@@ -100,7 +100,7 @@ Following the established split (portable data in `snout-agent`, host execution 
 | Crate | Contents | Why here |
 |---|---|---|
 | `snout-skills` (new) | `SkillLoader`, `SkillCatalog`, `LoadedSkill`, `SkillMeta`, `SkillDiagnostic`, index rendering, body/resource reads, digesting | Library mode must not drag the runtime's dependency tree (tokio, rmcp, provider stacks). Mirrors the standard's own `skills-ref` reference-library shape. The CLI surface lives in `snout-cli` as the `skills` subcommand (post-merge revision). |
-| `snout-agent` | `SkillsConfigSection` in `SnoutConfig` | `SnoutConfig` is `#[serde(deny_unknown_fields)]` — a `[skills]` table in `.agenkitty/config.toml` hard-errors unless the section exists here. Pure serde data, wasm-safe. |
+| `snout-agent` | `SkillsConfigSection` in `SnoutConfig` | `SnoutConfig` is `#[serde(deny_unknown_fields)]` — a `[skills]` table in `.snout/config.toml` hard-errors unless the section exists here. Pure serde data, wasm-safe. |
 | `snout-cli` | `src/tools/skills/` family: `SkillRuntime`, `skill.use`, `skill.read`, registry, specs, README | Needs `AiTool`, the admission stack, the fs confinement helpers (`pub(crate)` in `tools/fs/common.rs`), and the prompt-composition seam — all host-layer. |
 
 `snout-cli` depends on `snout-skills`. Nothing else in the workspace does
@@ -176,7 +176,7 @@ the Snout runtime, relative to project root:
 2. `.claude/skills/` — Claude Code compatibility, read-only, on by default so existing
    corpora (including this repo's own vendored skills) light up with zero migration
 
-There is deliberately **no** `.agenkitty/skills/` root in v1: two well-known paths are a
+There is deliberately **no** `.snout/skills/` root in v1: two well-known paths are a
 compatibility story, three is a fragmentation story. (Open question Q1 if you disagree.)
 Hosts pass arbitrary absolute roots in library mode — this is how the app wires its
 managed/synced skills directory — and the binary takes repeatable `--root` flags. The
@@ -316,7 +316,7 @@ executes anything, ever.
 ### System-prompt injection
 
 `ProjectContext::system_prompt()` (today: preamble + `AGENTS.md` +
-`.agenkitty/instructions.md`) gains a fourth part when `[skills].enabled` and the
+`.snout/instructions.md`) gains a fourth part when `[skills].enabled` and the
 catalog is non-empty:
 
 ```text
@@ -428,7 +428,7 @@ Numbered requirements, in the family README style:
 ## Configuration
 
 ```toml
-# .agenkitty/config.toml
+# .snout/config.toml
 [skills]
 enabled = true                                # default
 roots = [".agents/skills", ".claude/skills"]  # default, ordered, project-relative
@@ -485,7 +485,7 @@ enforced, and (d) is fully inspectable via the binary with no runtime built.
 
 - **Q1 — Roots.** Is `.agents/skills` + `.claude/skills` (no native third path) the
   right default set? Should `.claude/skills` compat be opt-in instead of default-on?
-- **Q2 — User tier.** Skip `~/.agenkitty/skills` until the user-level config tier
+- **Q2 — User tier.** Skip `~/.snout/skills` until the user-level config tier
   exists (current draft), or ship it now as a hardcoded third root?
 - **Q3 — `skill.read` vs fs.** Separate confined tool (current draft) vs granting the
   activated skill root to the `fs.*` family as an additional root. Separate tool keeps

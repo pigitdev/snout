@@ -54,7 +54,7 @@ pub(crate) struct PlanCounts {
     pub working: usize,
 }
 
-/// One plan file discovered under `.agenkitty/plans/`.
+/// One plan file discovered under `.snout/plans/`.
 #[derive(Clone, Debug)]
 pub(crate) struct PlanEntry {
     pub slug: String,
@@ -67,7 +67,7 @@ pub(crate) struct PlanEntry {
     pub script: Option<String>,
 }
 
-/// Scan `<workspace>/.agenkitty/plans/*.md` and sort with plans that need the
+/// Scan `<workspace>/.snout/plans/*.md` and sort with plans that need the
 /// user first, then the rest newest first.
 pub(crate) fn scan_plans(workspace: &Path) -> Vec<PlanEntry> {
     if workspace.as_os_str().is_empty() {
@@ -109,7 +109,7 @@ pub(crate) fn sort_entries(entries: &mut [PlanEntry]) {
     });
 }
 
-/// Load a single plan by slug from `<workspace>/.agenkitty/plans/<slug>.md`.
+/// Load a single plan by slug from `<workspace>/.snout/plans/<slug>.md`.
 pub(crate) fn load_plan(workspace: &Path, slug: &str) -> Option<PlanEntry> {
     let path = workspace.join(plan_markdown_rel_path(slug));
     load_entry_from_path(workspace, slug, path)

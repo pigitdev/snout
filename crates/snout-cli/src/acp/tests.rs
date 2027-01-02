@@ -28,7 +28,7 @@ async fn tool_agent(dir: &Path) -> (Agent, String) {
                     "write the recipes",
                     "fs.write",
                     json!({
-                        "path": ".agenkitty/recipes.toml",
+                        "path": ".snout/recipes.toml",
                         "content": "[test]\ndefault = [\"echo 3 passed\"]\n",
                     }),
                 )
@@ -193,10 +193,10 @@ async fn auto_mode_runs_safe_commands_and_asks_before_destructive_git_over_acp()
 async fn an_allowed_recipe_edit_lets_its_tests_run_and_every_edit_asks() {
     let workspace = tempfile::tempdir().unwrap();
     let root = workspace.path().canonicalize().unwrap();
-    std::fs::create_dir(root.join(".agenkitty")).unwrap();
+    std::fs::create_dir(root.join(".snout")).unwrap();
     // Even a project that lets files be written freely asks about these.
     std::fs::write(
-        root.join(".agenkitty/config.toml"),
+        root.join(".snout/config.toml"),
         "[policy]\nwrite_mode = \"allow\"\n",
     )
     .unwrap();
@@ -252,7 +252,7 @@ async fn an_allowed_recipe_edit_lets_its_tests_run_and_every_edit_asks() {
 
     // A change from somewhere else asks, with every command shown.
     std::fs::write(
-        root.join(".agenkitty/recipes.toml"),
+        root.join(".snout/recipes.toml"),
         "[test]\ndefault = [\"false\"]\n",
     )
     .unwrap();
@@ -1297,8 +1297,8 @@ await group("A", [task(1, "local/default", "low")])
     assert_eq!(status["result"]["title"], "ACP Plan");
     assert_eq!(status["result"]["taskCount"], 1);
     assert_eq!(status["result"]["groupCount"], 1);
-    assert!(root.join(".agenkitty/plans/acp-plan.md").exists());
-    assert!(root.join(".agenkitty/plans/acp-plan.js").exists());
+    assert!(root.join(".snout/plans/acp-plan.md").exists());
+    assert!(root.join(".snout/plans/acp-plan.js").exists());
 
     drop(writer);
     drop(reader);
@@ -2155,7 +2155,7 @@ async fn a_goal_that_outgrows_the_session_becomes_a_plan_from_its_work() {
         "half the work"
     );
     assert!(
-        !git_out(&repo, &["ls-tree", "-r", "--name-only", &hand_off.base]).contains(".agenkitty"),
+        !git_out(&repo, &["ls-tree", "-r", "--name-only", &hand_off.base]).contains(".snout"),
         "Snout's own files stay out of it"
     );
     assert_eq!(git_out(&repo, &["rev-parse", "HEAD"]), head);

@@ -74,7 +74,7 @@ async fn a_commit_takes_only_the_work_and_nothing_when_a_check_fails() -> Result
 #[tokio::test]
 async fn a_push_always_asks_and_a_base_branch_never_goes_out() -> Result<()> {
     let repo = Fixture::new().await?;
-    std::fs::create_dir(repo.workspace.join(".agenkitty"))?;
+    std::fs::create_dir(repo.workspace.join(".snout"))?;
     repo.write(RECIPES_FILE, "[ship]\nbefore = [\"true\"]\n")?;
     let allows = PolicyEvaluator::new(
         PolicyConfigSection {
@@ -124,7 +124,7 @@ async fn a_ship_fixes_answers_and_ends_when_it_is_merged() -> Result<()> {
         };
         if turn.role == "ship-reviewer" {
             assert_eq!(turn.profile, ToolProfile::ReadOnly);
-            let diff = turn.root.join(".agenkitty/ship/change.diff");
+            let diff = turn.root.join(".snout/ship/change.diff");
             let diff = std::fs::read_to_string(diff).expect("the diff");
             assert!(diff.contains("+work"), "{diff}");
             return "[{\"file\":\"b.txt\",\"line\":1,\"problem\":\"p\"},\
@@ -141,7 +141,7 @@ async fn a_ship_fixes_answers_and_ends_when_it_is_merged() -> Result<()> {
             return "1: FIXED it well\n2: NOT REAL it holds\nCOMMIT: Fix b".to_owned();
         }
         if turn.prompt.contains("The check") {
-            let log = std::fs::read_to_string(turn.root.join(".agenkitty/ship/check.log"));
+            let log = std::fs::read_to_string(turn.root.join(".snout/ship/check.log"));
             assert!(log.expect("the log").contains("0 != 1"));
             write("b.txt", "fixed twice\n");
             return "FIXED: the floor".to_owned();

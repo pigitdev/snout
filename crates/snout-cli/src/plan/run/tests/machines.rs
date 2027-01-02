@@ -88,7 +88,7 @@ fn on_build_box(machines: &str) -> Result<(Fixture, TestMachine)> {
     fixture.machines = Some(PlanMachines::new(registry, machine.ssh.clone()));
     let plan =
         plan_text(&fixture).replace("at_once: 2", &format!("at_once: 2\nmachines: {machines}"));
-    std::fs::write(fixture.repo.join(".agenkitty/plans/three.md"), plan)?;
+    std::fs::write(fixture.repo.join(".snout/plans/three.md"), plan)?;
     let script = SCRIPT
         .replace(
             r#"task(3, "local/default", "medium")"#,
@@ -98,7 +98,7 @@ fn on_build_box(machines: &str) -> Result<(Fixture, TestMachine)> {
             r#"check("test -f one.txt")"#,
             r#"check("test -f one.txt", { on: "build-box" })"#,
         );
-    std::fs::write(fixture.repo.join(".agenkitty/plans/three.js"), script)?;
+    std::fs::write(fixture.repo.join(".snout/plans/three.js"), script)?;
     Ok((fixture, machine))
 }
 

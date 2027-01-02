@@ -4,7 +4,7 @@ Snout is [PiGit](https://pigit.dev)'s coding agent for the terminal. Run `snout`
 
 This repository also holds the Rust libraries Snout is built on. Use `snout` for the runtime, `snout-core` for shared contracts, and `snout-anthropic`, `snout-oai`, or `snout-qwen` for providers. The `snout-cli` package adds agent specifications, skills and tool policy, and provides the `snout` executable. The workspace builds independently from Pocopine.
 
-Snout was called AGK before. The `agk` command, `AGK_*` environment variables, and existing settings folders keep working. Project settings stay in `.agenkitty/`, and saved sessions and API keys carry over. The libraries, their `Agenkit` types, the `agk.log` and `agk.trace` log names, and the ACP extension names now say Snout too.
+Snout was called AGK before. The `agk` command, `AGK_*` environment variables, and existing settings folders keep working. Project settings are in `.snout/`, and a settings file, recipes or sessions that are only in the earlier `.agenkitty/` are still read there. Plans are read from `.snout/plans/` alone: move the folder with `git mv .agenkitty .snout` to keep yours. Saved sessions and API keys carry over. The libraries, their `Agenkit` types, the `agk.log` and `agk.trace` log names, and the ACP extension names now say Snout too.
 
 ## Get started
 
@@ -33,7 +33,7 @@ In `/accounts`, select a provider and press **k** to add or replace its API key.
 
 New sessions start in Auto permission mode. Ordinary edits inside the workspace can proceed under the workspace policy. Commands, sensitive edits, and other restricted actions use the existing approval rules. When a tool asks for approval, use arrows and Enter or click a decision in the review panel. Use Shift+Tab to cycle Auto, Manual, and Read only, or open `/permissions` for all modes. The reasoning picker and model list use the live provider registry. Hosts can supply their own price file. Models.dev fills in context sizes and reasoning levels that a provider's list leaves out. See the [model registry guide](docs/guides/snout/model-registry.md).
 
-Project settings live in `.agenkitty/config.toml`. The settings cover tool approval classes, writable folders, sandbox network access, skills, the web tools, and session titles. See the [project configuration reference](docs/guides/snout/project-config.md).
+Project settings live in `.snout/config.toml`. The settings cover tool approval classes, writable folders, sandbox network access, skills, the web tools, and session titles. See the [project configuration reference](docs/guides/snout/project-config.md).
 
 Use `snout run --format stream-jsonl` for a headless turn, `snout acp` for an ACP client, or `snout mcp` to serve read-only session and model discovery over MCP. The [session guide](docs/guides/snout/session-interfaces.md) covers shared session IDs and client configuration.
 

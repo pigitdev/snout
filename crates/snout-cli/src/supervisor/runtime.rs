@@ -2546,9 +2546,9 @@ mod tests {
             ("write without read", "fs.write", vec![]),
         ] {
             if prompt == "write without read" {
-                fs::create_dir(root.join(".agenkitty")).unwrap();
+                fs::create_dir(root.join(".snout")).unwrap();
                 fs::write(
-                    root.join(".agenkitty/config.toml"),
+                    root.join(".snout/config.toml"),
                     "[policy]\nread_mode = \"deny\"\n",
                 )
                 .unwrap();
@@ -2890,9 +2890,9 @@ mod tests {
     #[tokio::test]
     async fn project_write_mode_deny_blocks_fs_write_at_dispatch() {
         let dir = tempfile::tempdir().unwrap();
-        fs::create_dir_all(dir.path().join(".agenkitty")).unwrap();
+        fs::create_dir_all(dir.path().join(".snout")).unwrap();
         fs::write(
-            dir.path().join(".agenkitty").join("config.toml"),
+            dir.path().join(".snout").join("config.toml"),
             "[policy]\nwrite_mode = \"deny\"\n",
         )
         .unwrap();
@@ -2986,9 +2986,9 @@ mod tests {
     #[tokio::test]
     async fn project_write_mode_allow_loosens_fs_write() {
         let dir = tempfile::tempdir().unwrap();
-        fs::create_dir_all(dir.path().join(".agenkitty")).unwrap();
+        fs::create_dir_all(dir.path().join(".snout")).unwrap();
         fs::write(
-            dir.path().join(".agenkitty").join("config.toml"),
+            dir.path().join(".snout").join("config.toml"),
             "[policy]\nwrite_mode = \"allow\"\n",
         )
         .unwrap();
@@ -3010,9 +3010,9 @@ mod tests {
     #[tokio::test]
     async fn invalid_project_config_fails_runner_construction() {
         let dir = tempfile::tempdir().unwrap();
-        fs::create_dir_all(dir.path().join(".agenkitty")).unwrap();
+        fs::create_dir_all(dir.path().join(".snout")).unwrap();
         fs::write(
-            dir.path().join(".agenkitty").join("config.toml"),
+            dir.path().join(".snout").join("config.toml"),
             "[policy]\nwrite_mode = \"yolo\"\n",
         )
         .unwrap();
@@ -3316,7 +3316,7 @@ mod tests {
         // this test drives the mutation itself, so its project loosens the
         // class explicitly.
         fs::write(
-            project_root.join(".agenkitty").join("config.toml"),
+            project_root.join(".snout").join("config.toml"),
             "[policy]\nwrite_mode = \"allow\"\n",
         )
         .unwrap();

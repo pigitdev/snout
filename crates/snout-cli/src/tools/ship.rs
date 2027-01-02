@@ -199,7 +199,7 @@ impl AiTool for ShipTool {
         ToolDescriptor::new(
             SHIP_TOOL,
             "Ship this conversation's work, only when the person asks for it. First `commit`: it \
-             runs `[ship] before` from .agenkitty/recipes.toml, makes a branch when the work is \
+             runs `[ship] before` from .snout/recipes.toml, makes a branch when the work is \
              on the base branch, and commits the files you name. When a check fails nothing is \
              committed: fix the code and call it again. Then `push`: the person is asked, the \
              branch goes to their own remote and a pull request opens. After that Snout reviews \

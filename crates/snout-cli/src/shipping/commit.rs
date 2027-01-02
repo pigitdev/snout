@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
-use snout_agent::recipes::{Chosen, ChosenScope, RECIPES_FILE};
+use snout_agent::recipes::{Chosen, ChosenScope, RECIPES_FILE, RECIPES_FILE_BEFORE};
 use snout_agent::ship::{LeftOut, ShipAction, ShipCommit, ShipReport};
 use snout_run::Checker;
 use snout_run::git::{self, git};
@@ -13,10 +13,13 @@ use super::keys::{holds_key, is_key_file};
 use crate::recipes::Place;
 
 /// Snout's own files that are the project's, not one person's.
-const PROJECT_FILES: [&str; 3] = [
+const PROJECT_FILES: [&str; 6] = [
     RECIPES_FILE,
+    RECIPES_FILE_BEFORE,
     ".agenkitty/config.toml",
     ".agenkitty/instructions.md",
+    ".snout/config.toml",
+    ".snout/instructions.md",
 ];
 
 #[derive(Clone, Debug)]
@@ -174,8 +177,10 @@ async fn new_branch(workspace: &Path, name: Option<&str>) -> Result<String> {
 /// stays out.
 async fn choose_files(workspace: &Path, asked: &[String]) -> Result<(Vec<String>, Vec<LeftOut>)> {
     let mut changed = git::uncommitted_with_own(workspace).await?;
-    changed
-        .retain(|file| !file.starts_with(".agenkitty/") || PROJECT_FILES.contains(&file.as_str()));
+    changed.retain(|file| {
+        !(file.starts_with(".snout/") || file.starts_with(".agenkitty/"))
+            || PROJECT_FILES.contains(&file.as_str())
+    });
     if changed.is_empty() {
         bail!("Nothing here has uncommitted changes");
     }

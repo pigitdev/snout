@@ -321,7 +321,7 @@ mod tests {
     fn auto_applies_ordinary_edits_but_keeps_workspace_approval_rules() {
         let workspace = tempfile::tempdir().unwrap();
         let root = workspace.path().canonicalize().unwrap();
-        std::fs::create_dir(root.join(".agenkitty")).unwrap();
+        std::fs::create_dir(root.join(".snout")).unwrap();
         let defaults = PolicyEvaluator::new(
             PolicyConfigSection::default(),
             crate::tools::builtin_tool_specs(),
@@ -348,7 +348,7 @@ mod tests {
         // It can't run, so there is nothing to ask about.
         let unreadable = call(
             "patch.apply",
-            json!({"patch": "--- a/.agenkitty/config.toml\n+++ b/.agenkitty/config.toml\n"}),
+            json!({"patch": "--- a/.snout/config.toml\n+++ b/.snout/config.toml\n"}),
         );
         assert_eq!(
             evaluate(&defaults, ToolProfile::Auto, &unreadable),
@@ -365,7 +365,7 @@ mod tests {
             ),
             call(
                 "fs.write",
-                json!({"path":".agenkitty/config.toml","content":"fixture"}),
+                json!({"path":".snout/config.toml","content":"fixture"}),
             ),
             call("fs.write", json!({"path":".mcp.json","content":"{}"})),
             call(

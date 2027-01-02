@@ -18,9 +18,9 @@ Each item was checked in the source on 2026-12-12.
 |---|---|---|---|
 | 1 | Claude replies stop at 4,096 tokens | Long edits and tool calls are cut off; extra turns to continue | `crates/agk-anthropic/src/lib.rs:64` |
 | 2 | Tool calls in one step run one at a time | Five file reads take five times as long | `crates/agk/src/server/loop_core.rs:340` |
-| 3 | `fs.read` returns 80 lines by default, 200 at most | A 2,000-line file takes 10+ calls, each a full model round trip | `crates/agenkitty/src/tools/fs/read.rs:14-15` |
+| 3 | `fs.read` returns 80 lines by default, 200 at most | A 2,000-line file takes 10+ calls, each a full model round trip | `crates/snout-cli/src/tools/fs/read.rs:14-15` |
 | 4 | `fs.search` returns 20 results (max 100); `fs.list` 80 entries (max 300) | More round trips to find things | `fs/search.rs:24-25`, `fs/list.rs:16-17` |
-| 5 | `process.run` kills a command at 30 s by default, 600 s at most | Builds and test runs die; the work and its output are lost | `crates/agenkitty/src/tools/process/run.rs:25-26` |
+| 5 | `process.run` kills a command at 30 s by default, 600 s at most | Builds and test runs die; the work and its output are lost | `crates/snout-cli/src/tools/process/run.rs:25-26` |
 | 6 | Command output cut to 64 KB / 400 lines from the first 1 MiB, the rest discarded | The model re-runs commands with `grep` to recover what was cut | `process/run.rs:27-30` |
 | 7 | Compaction keeps 2,048 recent tokens and writes a 4,096-token summary | The model loses its working state and re-reads files after compaction | `crates/agk/src/server/agent.rs:645`, `:731` |
 | 8 | `code.run` runs at most 4 nested calls at once | Slower code-mode fan-out | `loop_core.rs:597` |
@@ -42,7 +42,7 @@ agk already stores most of these in `ModelInfo` (`crates/agk/src/server/model.rs
 ### One Models.dev cache, refreshed optimistically
 
 - **One file for the whole catalog.** `~/.cache/agk/models.dev/api.json`, with its ETag beside it, is shared by every provider and every agk process. It replaces today's per-provider copies: `~/.cache/agk/models` currently holds 46 files, each with its own filtered slice of the catalog.
-- **Startup never waits on the network.** agk reads the cached file and starts at once. Today it can block up to 2 seconds (`crates/agenkitty/src/args/model_catalogue.rs:297`).
+- **Startup never waits on the network.** agk reads the cached file and starts at once. Today it can block up to 2 seconds (`crates/snout-cli/src/args/model_catalogue.rs:297`).
 - **Refresh in the background, every launch.** It sends a conditional request with `If-None-Match`. Models.dev sends `cache-control: max-age=0, must-revalidate` and an ETag. An unchanged catalog answers `304` with no body (0.7 s in a test); a changed one downloads 6.9 MB (about 2 s). The new file is written to a temp file and renamed into place, and the running session switches to the new data live.
 - **Refresh while running too:** hourly by default (a setting), and at once when you pick a model the cache doesn't know.
 - **One refresh at a time across processes**, through a lock file beside the cache; the others just read.

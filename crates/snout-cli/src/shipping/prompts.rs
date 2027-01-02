@@ -6,7 +6,7 @@ use super::forge::Said;
 
 /// The folder of the ship's checkout its agents find files in. Git leaves
 /// it out of every commit.
-pub(super) const FILES: &str = ".agenkitty/ship";
+pub(super) const FILES: &str = ".snout/ship";
 
 pub(super) const REVIEWER: &str = "\
 You review a change another engineer made, before anyone else does. You have the repository as the \

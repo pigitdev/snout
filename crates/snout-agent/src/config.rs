@@ -410,6 +410,7 @@ fn default_excludes() -> Vec<String> {
         "target/**".to_string(),
         ".git/**".to_string(),
         ".env*".to_string(),
+        ".snout/sessions/**".to_string(),
         ".agenkitty/sessions/**".to_string(),
     ]
 }

@@ -112,7 +112,7 @@ pub(super) enum Control {
 /// The plan to run, and who it runs for.
 #[derive(Clone, Debug)]
 pub struct RunRequest {
-    /// The person's own checkout, whose `.agenkitty/plans` holds the plan.
+    /// The person's own checkout, whose `.snout/plans` holds the plan.
     pub workspace: PathBuf,
     pub slug: String,
     /// The session that starts it. Its workers become part of that session.

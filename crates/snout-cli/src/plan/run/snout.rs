@@ -241,13 +241,12 @@ fn effort_for(runner: &FrameworkRunner, model: &str, asked: ThinkingLevel) -> Th
 /// refusing a committed link in their place, which would send the copy
 /// somewhere else.
 fn copy_settings(workspace: &Path, root: &Path) -> Result<()> {
-    let from = workspace.join(".agenkitty");
-    let to = root.join(".agenkitty");
+    let to = root.join(".snout");
     let linked = |path: &Path| {
         std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
     };
     for name in SETTINGS {
-        let source = from.join(name);
+        let source = snout_agent::folder::project_file(workspace, name);
         if !source.is_file() {
             continue;
         }

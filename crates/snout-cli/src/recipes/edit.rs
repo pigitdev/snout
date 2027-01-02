@@ -1,6 +1,7 @@
 use std::path::{Component, Path, PathBuf};
 
-use snout_agent::recipes::RECIPES_FILE;
+use snout_agent::folder::project_file;
+use snout_agent::recipes::{RECIPES_FILE, RECIPES_FILE_BEFORE};
 use snout_core::ToolCall;
 
 use crate::tools::{
@@ -23,9 +24,9 @@ pub(crate) fn is_recipes_path(root: &Path, path: &str) -> bool {
             part => plain.push(part),
         }
     }
-    plain
-        .to_str()
-        .is_some_and(|path| path.eq_ignore_ascii_case(RECIPES_FILE))
+    plain.to_str().is_some_and(|path| {
+        path.eq_ignore_ascii_case(RECIPES_FILE) || path.eq_ignore_ascii_case(RECIPES_FILE_BEFORE)
+    })
 }
 
 /// For a call that changes the recipes: what they say after it, or `None`
@@ -39,7 +40,7 @@ pub(crate) fn recipes_after(root: &Path, call: &ToolCall) -> Option<Option<Strin
     match call.tool_id.as_str() {
         FS_WRITE_TOOL_ID => named("path").then(|| call.args["content"].as_str().map(str::to_owned)),
         FS_APPEND_TOOL_ID => named("path").then(|| {
-            let before = match std::fs::read_to_string(root.join(RECIPES_FILE)) {
+            let before = match std::fs::read_to_string(project_file(root, "recipes.toml")) {
                 Ok(text) => text,
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
                 Err(_) => return None,

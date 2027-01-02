@@ -571,7 +571,7 @@ fn render_list(
         lines.push(Line::from(vec![
             Span::raw(" "),
             Span::styled(
-                surface::fit("No plans in .agenkitty/plans/ yet", inner),
+                surface::fit("No plans in .snout/plans/ yet", inner),
                 surface::quiet(),
             ),
         ]));

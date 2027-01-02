@@ -71,7 +71,7 @@ fn change_plan(fixture: &Fixture, from: &str, to: &str) {
     let text = plan_text(fixture);
     assert!(text.contains(from), "{text}");
     std::fs::write(
-        fixture.repo.join(".agenkitty/plans/three.md"),
+        fixture.repo.join(".snout/plans/three.md"),
         text.replace(from, to),
     )
     .expect("the plan is written");
@@ -195,7 +195,7 @@ async fn snouts_own_harness_says_when_a_turn_has_no_price() {
     change_plan(&fixture, "at_once: 2\n", "at_once: 2\nbudget: 50.00\n");
     let harness = Arc::new(SnoutHarness::new(Arc::new(MockRunners {
         provider: provider(false).with_usage(snout_core::Usage::new(100, 10)),
-        sessions: fixture.repo.join(".agenkitty/sessions"),
+        sessions: fixture.repo.join(".snout/sessions"),
     })));
     let (status, cards, _) = run_to_end(
         &fixture,

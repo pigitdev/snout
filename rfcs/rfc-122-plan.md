@@ -20,7 +20,7 @@ plan in the repository. `/machines` lists the computers, reached over SSH, that
 a plan may build or run on.
 
 A plan is two files the user can read and edit: a Markdown document and a short
-script. Both live in the repository under `.agenkitty/plans/`.
+script. Both live in the repository under `.snout/plans/`.
 
 ## Goals
 
@@ -137,7 +137,7 @@ starts a new one.
 
 ## The plan file
 
-Path: `.agenkitty/plans/<slug>.md`. The slug comes from the plan's name.
+Path: `.snout/plans/<slug>.md`. The slug comes from the plan's name.
 
 ```markdown
 ---
@@ -208,13 +208,13 @@ Rules:
 - **Parsing:** the file is parsed strictly. A file that doesn't parse is shown with
   the error and the line, and cannot be started.
 
-An event log beside the plan, `.agenkitty/plans/<slug>.log.jsonl`, records every
+An event log beside the plan, `.snout/plans/<slug>.log.jsonl`, records every
 state change, decision, question, answer and move with a time. The Run view and
 resuming after a restart read it. The Markdown file stays the readable record.
 
 ## The script
 
-Path: `.agenkitty/plans/<slug>.js`. The coordinator writes it with the plan.
+Path: `.snout/plans/<slug>.js`. The coordinator writes it with the plan.
 
 ```js
 await group("A", [
@@ -588,7 +588,7 @@ Defaults:
 ## Open questions
 
 1. Should plan files be committed? The default proposed here is to leave
-   `.agenkitty/plans/` to the user's `.gitignore`.
+   `.snout/plans/` to the user's `.gitignore`.
 2. Should a finished plan offer to open a pull request, or stay out of
    publishing entirely?
 3. Is JavaScript the right script language, or would a declarative TOML file be

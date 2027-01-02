@@ -104,7 +104,7 @@ pub fn builtin_tool_specs() -> Vec<ToolSpec> {
         write_allow(SESSION_SUMMARY_TOOL_ID, "Record a session summary"),
         write_allow(SESSION_CHECKPOINT_TOOL_ID, "Record a session checkpoint"),
         // plan.write — the only change a planning turn can make: the
-        // session's own draft under .agenkitty/plans. Classed `Other`, so a
+        // session's own draft under .snout/plans. Classed `Other`, so a
         // write-mode override never makes planning ask.
         other(
             snout_agent::plan::PLAN_WRITE_TOOL,

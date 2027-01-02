@@ -36,7 +36,7 @@ servers it registers only the verbs.
 
 Two equivalent entry points: a project file or the builder API.
 
-### `.agenkitty/mcp.json` (the `mcpServers` shape)
+### `.snout/mcp.json` (the `mcpServers` shape)
 
 The familiar `mcpServers` object — an existing config from another harness pastes
 in — with Snout policy extensions:

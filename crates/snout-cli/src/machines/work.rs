@@ -24,6 +24,7 @@ use std::sync::Arc;
 
 use anyhow::{Context as _, Result, bail, ensure};
 use futures::future::BoxFuture;
+use snout_agent::folder::{PROJECT_FOLDER, PROJECT_FOLDER_BEFORE};
 use snout_agent::{MachineSpec, ParsedHostTarget};
 use snout_run::{MachineFolder, MachineRun, git};
 use tokio::io::AsyncWriteExt as _;
@@ -206,7 +207,9 @@ impl RemoteCopy {
         if self.prefix.as_os_str().is_empty() {
             Vec::new()
         } else {
-            vec![self.prefix.join(".agenkitty")]
+            [PROJECT_FOLDER, PROJECT_FOLDER_BEFORE]
+                .map(|own| self.prefix.join(own))
+                .to_vec()
         }
     }
 

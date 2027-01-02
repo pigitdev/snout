@@ -2,4 +2,5 @@
 /dist/
 
 # Local Snout session logs (conversations, memory, artifacts)
+.snout/sessions/
 .agenkitty/sessions/

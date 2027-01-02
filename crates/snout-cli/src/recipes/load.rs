@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use anyhow::{Context as _, Result, bail};
+use snout_agent::folder::project_file;
 use snout_agent::recipes::{Chosen, RECIPES_FILE, Recipes, parse};
 
 pub(crate) struct Loaded {
@@ -10,7 +11,7 @@ pub(crate) struct Loaded {
 
 /// The repository's recipes, or `None` when it has none.
 pub(crate) fn load(workspace: &Path) -> Result<Option<Loaded>> {
-    let path = workspace.join(RECIPES_FILE);
+    let path = project_file(workspace, "recipes.toml");
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),

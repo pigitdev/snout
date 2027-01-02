@@ -79,19 +79,19 @@ fn fixture() -> Result<Fixture> {
     let dir = tempfile::tempdir()?;
     let machine = TestMachine::new(dir.path())?;
     let tree = dir.path().join("tree");
-    std::fs::create_dir_all(tree.join("app/.agenkitty"))?;
-    std::fs::create_dir_all(tree.join(".agenkitty"))?;
+    std::fs::create_dir_all(tree.join("app/.snout"))?;
+    std::fs::create_dir_all(tree.join(".snout"))?;
     local_git(&tree, &["init", "--quiet"])?;
     local_git(&tree, &["config", "user.name", "Machine Test"])?;
     local_git(&tree, &["config", "user.email", "machine@example.invalid"])?;
     std::fs::write(tree.join(".gitignore"), "target/\n.env\n")?;
     std::fs::write(tree.join("app/kept.txt"), "kept\n")?;
     std::fs::write(tree.join("app/gone.txt"), "gone\n")?;
-    std::fs::write(tree.join(".agenkitty/plan.md"), "the plan\n")?;
+    std::fs::write(tree.join(".snout/plan.md"), "the plan\n")?;
     local_git(&tree, &["add", "--all"])?;
     local_git(&tree, &["commit", "--quiet", "-m", "a private message"])?;
     std::fs::write(tree.join(".env"), "SECRET=1\n")?;
-    std::fs::write(tree.join("app/.agenkitty/config.toml"), "# settings\n")?;
+    std::fs::write(tree.join("app/.snout/config.toml"), "# settings\n")?;
     Ok(Fixture { dir, machine, tree })
 }
 
@@ -185,7 +185,7 @@ async fn ignored_files_settings_history_and_this_computers_environment_stay_here
         .await?;
     for private in [
         ".env",
-        ".agenkitty",
+        ".snout",
         "a private message",
         "Machine Test",
         "example.invalid",
@@ -209,17 +209,17 @@ async fn a_machine_cant_write_snouts_own_files_or_outside_the_folder() -> Result
     let (run, _) = f
         .run(
             &copy,
-            "mkdir -p .agenkitty ../.agenkitty; echo bad > .agenkitty/config.toml; \
-             echo bad > ../.agenkitty/plan.md; echo fine > fine.txt",
+            "mkdir -p .snout ../.snout; echo bad > .snout/config.toml; \
+             echo bad > ../.snout/plan.md; echo fine > fine.txt",
         )
         .await?;
     assert!(run.changed);
     assert_eq!(
-        std::fs::read_to_string(f.tree.join("app/.agenkitty/config.toml"))?,
+        std::fs::read_to_string(f.tree.join("app/.snout/config.toml"))?,
         "# settings\n"
     );
     assert_eq!(
-        std::fs::read_to_string(f.tree.join(".agenkitty/plan.md"))?,
+        std::fs::read_to_string(f.tree.join(".snout/plan.md"))?,
         "the plan\n"
     );
     assert!(f.tree.join("app/fine.txt").exists());

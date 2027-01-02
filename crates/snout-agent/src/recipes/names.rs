@@ -1,5 +1,7 @@
 /// Where a repository keeps its recipes, from its root.
-pub const RECIPES_FILE: &str = ".agenkitty/recipes.toml";
+pub const RECIPES_FILE: &str = ".snout/recipes.toml";
+/// Where it kept them before, which is still read.
+pub const RECIPES_FILE_BEFORE: &str = ".agenkitty/recipes.toml";
 /// The tool that runs a repository's test commands.
 pub const TEST_TOOL: &str = "test";
 /// The `_meta` key of a finished `test` call's [`TestReport`](super::TestReport).

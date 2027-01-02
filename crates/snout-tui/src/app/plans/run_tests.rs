@@ -548,7 +548,7 @@ fn a_deleted_plan_closes_its_tabs_and_leaves_the_list() {
     app.plans
         .delete_requests
         .push((21, "docs-for-plan".to_owned()));
-    std::fs::remove_dir_all(dir.path().join(".agenkitty")).expect("Snout deletes the files");
+    std::fs::remove_dir_all(dir.path().join(".snout")).expect("Snout deletes the files");
     app.receive(&json!({
         "jsonrpc": "2.0", "id": 21,
         "result": {"slug": "docs-for-plan", "kept": ["plan/docs-for-plan"]}

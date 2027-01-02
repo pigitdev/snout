@@ -56,7 +56,7 @@ pub(crate) enum PaneTab {
         /// Where the reader is among the plan's progress notes.
         notes: NoteCursor,
     },
-    /// `.agenkitty/recipes.toml`, from `/recipes`.
+    /// `.snout/recipes.toml`, from `/recipes`.
     Recipes {
         file: super::recipes::RecipesFile,
         scroll: usize,
@@ -288,7 +288,7 @@ impl PlanPane {
         self.focused = true;
     }
 
-    /// Open a plan from `.agenkitty/plans/<slug>.md` as a tab in Doc view.
+    /// Open a plan from `.snout/plans/<slug>.md` as a tab in Doc view.
     pub(crate) fn open_plan(&mut self, workspace: &Path, slug: &str) -> bool {
         self.refresh(workspace);
         let Some(entry) = load_plan(workspace, slug) else {

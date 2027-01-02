@@ -7,6 +7,7 @@
 
 pub mod config;
 pub mod events;
+pub mod folder;
 pub mod machines;
 pub mod plan;
 pub mod policy;

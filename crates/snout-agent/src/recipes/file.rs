@@ -4,7 +4,7 @@ use std::fmt;
 use globset::{GlobBuilder, GlobMatcher};
 use serde::Deserialize;
 
-/// A repository's recipes, as `.agenkitty/recipes.toml` has them.
+/// A repository's recipes, as `.snout/recipes.toml` has them.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Recipes {

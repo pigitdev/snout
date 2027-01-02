@@ -1,18 +1,18 @@
-# agenkitty roadmap — completing the harness
+# snout roadmap — completing the harness
 
-Agenkitty today (main, `eec606ed`…`5835ece7`) ships **eight built tool
+Snout today (main, `eec606ed`…`5835ece7`) ships **eight built tool
 families** — `fs`, `patch`, `process`, `network`, `memory`, `session`,
-`secrets`, `mcp` — in one crate (`crates/agenkitty`), registered through
+`secrets`, `mcp` — in one crate (`crates/snout`), registered through
 `register_tools_with_all_runtimes` and driven by the agenkit SDK's agent loop
-(~476 tests across `agenkitty` + `agenkitty-core`). Each tool family carries
+(~476 tests across `snout` + `snout-core`). Each tool family carries
 its contract in a per-tool `README.md`; the public/private boundary is
-`crates/agenkitty/src/tools/README.md`.
+`crates/snout-cli/src/tools/README.md`.
 
 What remains is not more tools — it is the **cross-cutting spine the tools
 already defer to**. Every README that punts a policy question punts it to the
 same missing layer: memory's Allow/Ask/Deny prompting, secrets' fail-closed
 `Ask`, MCP's admission prompts, the artifacts plan's per-verb defaults. The
-enums and contracts for that layer already exist in `agenkitty-core`
+enums and contracts for that layer already exist in `snout-core`
 (`ToolMode`, `PolicyDecision`, `ToolSpec`, `ToolUseRequest`/`ToolUseOutcome`,
 `PolicyConfigSection`) — **none of it is loaded, evaluated, or wired into
 dispatch**. That spine, one missing tool family (**artifacts**, plan-only),
@@ -22,17 +22,17 @@ and per-tool feature tails are the whole backlog.
 > SDK underneath (the "separate roadmap" its out-of-scope section names is
 > this document). Deferral provenance: the per-tool READMEs on main; the
 > `artifacts/plan.md`, `session/TODO.md`, `memory/TODO.md` files survive only
-> in the `draft/agenkitty-brainstorm` worktree (cleaned from main's tree) —
+> in the `draft/snout-brainstorm` worktree (cleaned from main's tree) —
 > their actionable content is folded in below. **There are no greppable
 > `TODO`/`FIXME` markers in either crate; all deferrals are prose.**
 
 | # | milestone | ships | gate |
 |---|---|---|---|
-| **M0** | **Loud sandbox skips** | bwrap-gated process/network tests report a visible skip (currently `bwrap_usable()` silently early-returns → vacuous green on hosts without user namespaces). | On a host without unprivileged userns, `cargo test -p agenkitty` output names every skipped bwrap test; on a capable host they run. |
+| **M0** | **Loud sandbox skips** | bwrap-gated process/network tests report a visible skip (currently `bwrap_usable()` silently early-returns → vacuous green on hosts without user namespaces). | On a host without unprivileged userns, `cargo test -p snout` output names every skipped bwrap test; on a capable host they run. |
 | **M1** | **Policy spine** (F2 → F1) | A typed per-invocation call id on `FrameworkEvent` and at the `before_tool_call` seam; a central evaluator (tool id/kind + `CapabilitySet` + `PolicyConfigSection` → `PolicyDecision`) wired into dispatch; project config actually loaded; a host **Ask/approval interface** (TTY prompt; non-interactive fails closed) that MCP admission and secrets route through. | A denied tool class is blocked at dispatch with a reasoned event carrying the call id; flipping `write_mode = "deny"` in project config takes effect without code changes; an `Ask` tool prompts on a TTY and fails closed headless; MCP + secrets prompts flow through the same interface. |
 | **M2** | **Artifacts tool** | `artifact.write/read/list/link/delete` over metadata + store traits; durable store under the session root's `artifacts/` (JSONL log + content-addressed blobs); content-hashed (via `pocopine-crypto`), media-typed, provenance-carrying; policy defaults session-write **Allow**, project-write **Ask** (in-tool via the approver — an id-keyed spec can't split on args), delete **Ask** (dispatch gate). First-class `process.run`-output capture rides with the M3 lifecycle items; today the model round-trips the output through `artifact.write`. | Artifacts survive session reload with hash + media type intact; path traversal in names rejected; size limits enforced; `artifact.write` dispatches through the policy gate and lands in the caller's namespace. |
 | **M3** ✅ | **Unblocked integrations** | **Done:** `net.download` (guarded engine extracted to `http::GuardedHttp`, shared verbatim by `net.fetch`; body stored as a content-hashed artifact, cap clamped to the artifact limit); session↔artifact provenance round-trip (artifact records its `Thread` source ref; runner `finalize_run` links session artifacts into session metadata, deduped/resume-safe). **Already satisfied:** patch→session refs (every tool call emits a `ToolCall` source ref via M1's call-id plumbing). **Deferred (own unit):** session-close process reaping — needs the process sandbox to become session-aware (thread key + `reap_owned_by` + table exposure); reaping by principal would kill other sessions' processes. Promotion policy recorded as `None`. | A download lands as a citable artifact honoring `NetPolicy` + byte caps; a session-scoped artifact is discoverable via `SessionExport.artifact_links`; a resume does not double-link. |
-| **M4** ✅ | **Shared secret classifier** (F3) | **Done:** the content classifier is `agenkitty_core::looks_like_secret` (pure/wasm-safe). It collapsed **three** forks — memory's `looks_like_secret`, the session redactor's `text_needs_full_redaction`, and the `contains_sensitive_assignment`/`is_assignment_boundary` helpers duplicated in both — into one, with the union (session-superset) key list, and killed artifacts' `crate::tools::memory` fork. memory + artifacts **reject** on it; the session redactor **redacts** with it, which covers fs / patch / process / network **transitively** (their tool-result output is redacted through the session redactor into the event log — never corrupted at the source, since those tools legitimately return workspace content). Path-based secret-file policy stays a separate fs concern. | One classifier crate-path, zero per-tool forks; memory/session/artifacts tests green; a supervisor test proves a `process.run` secret in tool output is redacted in the persisted event (the fs/patch/process transitive coverage). |
+| **M4** ✅ | **Shared secret classifier** (F3) | **Done:** the content classifier is `snout_core::looks_like_secret` (pure/wasm-safe). It collapsed **three** forks — memory's `looks_like_secret`, the session redactor's `text_needs_full_redaction`, and the `contains_sensitive_assignment`/`is_assignment_boundary` helpers duplicated in both — into one, with the union (session-superset) key list, and killed artifacts' `crate::tools::memory` fork. memory + artifacts **reject** on it; the session redactor **redacts** with it, which covers fs / patch / process / network **transitively** (their tool-result output is redacted through the session redactor into the event log — never corrupted at the source, since those tools legitimately return workspace content). Path-based secret-file policy stays a separate fs concern. | One classifier crate-path, zero per-tool forks; memory/session/artifacts tests green; a supervisor test proves a `process.run` secret in tool output is redacted in the persisted event (the fs/patch/process transitive coverage). |
 | **M5** ✅ | **bwrap namespace e2e** (F4) | **Done:** `tests/process_tool.rs::egress_shim_is_the_only_route_out_of_the_namespace` validates Tier-2 egress end-to-end on a real bwrap host — direct egress dead (`--unshare-net`), proxied egress round-trips through the shim → bound UDS → proxy. This **caught a real production bug**: `bwrap --tmpfs /var/run` (a symlink to `/run` on modern Linux) aborted the entire egress sandbox, so it never started; the mask now skips symlinked/missing dirs (safe — the target `/run` is masked in its own right), with a unit-test invariant that every `--tmpfs` target is a real dir. M0 folded in: the bwrap/python3-gated tests skip **loudly** (`SKIP <test>: …`) instead of a silent vacuous pass. | Direct egress fails + proxied egress succeeds, end to end (not argv construction); skips are visible. |
 | **M6** ◑ | **Per-tool tails** | Priority-ordered per-family features (table below). **Shipped:** fs recursive copy/remove, `net.resolve`, `session.search`. **Deferred with rationale** (design-gated or convention-conflicting, not effort-gated): memory log-compaction (needs a retention policy), memory SQLite-FTS (no bundled DB), `session.fork`/rewind (UX-gated), network anti-exfil/cache/robots (research), MCP persistent pins + hardening (dedicated security cycle). See the M6 detail. | Each tail item gates independently on its own tests; no tail blocks another milestone. |
 
@@ -59,7 +59,7 @@ graph TD
 
 ### M0 — Loud sandbox skips
 
-- `crates/agenkitty/src/tools/process/run.rs` — `bwrap_usable()` (≈L702) is
+- `crates/snout-cli/src/tools/process/run.rs` — `bwrap_usable()` (≈L702) is
   consulted by runtime early-returns at ≈L878/914/955/976/1008. Neither crate
   uses `#[ignore]`; a host without unprivileged userns passes these tests
   vacuously. Emit a per-test skip line (and keep the probe — it is the right
@@ -71,10 +71,10 @@ graph TD
 agenkit boundary (`AgentEvent::ToolStarted/Completed/Failed/Blocked { id, … }`)
 but is demoted on the way in:
 
-- `crates/agenkitty/src/supervisor/runtime.rs` — `map_agent_event`
+- `crates/snout-cli/src/supervisor/runtime.rs` — `map_agent_event`
   (≈L426–455) keeps the id only as untyped `payload.call_id` JSON and as a
   `SessionSourceRef`. Promote it to a **typed field on `FrameworkEvent`**
-  (`crates/agenkitty-core/src/events.rs`, which today has only
+  (`crates/snout-core/src/events.rs`, which today has only
   `tool: Option<String>` — the *name*, not the invocation).
 - `crates/pocopine-agenkit/src/server/loop_core.rs` (≈L33) — the
   `before_tool_call` hook was `Fn(&str, &Value) -> ToolDecision`; **no call id
@@ -85,29 +85,29 @@ but is demoted on the way in:
 
 **F1 — evaluator + config + wiring.** The parts that exist, unwired:
 
-- `crates/agenkitty-core/src/policy/decision.rs` — `ToolMode {Allow, Ask,
+- `crates/snout-core/src/policy/decision.rs` — `ToolMode {Allow, Ask,
   Deny}` + `PolicyDecision {Allow, Ask{reason}, Deny{reason},
   Rewrite{args}}`.
-- `crates/agenkitty-core/src/policy/capabilities.rs` — `CapabilitySet`
+- `crates/snout-core/src/policy/capabilities.rs` — `CapabilitySet`
   (`filesystem`/`network`/`commands`).
-- `crates/agenkitty-core/src/tools/mod.rs` — `ToolSpec { mode, capabilities }`
+- `crates/snout-core/src/tools/mod.rs` — `ToolSpec { mode, capabilities }`
   + `ToolUseRequest`/`ToolUseOutcome`. Referenced nowhere outside their own
   definitions/tests.
-- `crates/agenkitty-core/src/config.rs` (L65–82) — `PolicyConfigSection
+- `crates/snout-agent/src/config.rs` (L65–82) — `PolicyConfigSection
   { read_mode=Allow, write_mode=Ask, command_mode=Ask }`. **Never loaded,
   never read** outside its own unit test; the intent is the "Phase 7
-  plumbing" prose at `crates/agenkitty/src/tools/mod.rs:196-205`.
+  plumbing" prose at `crates/snout-cli/src/tools/mod.rs:196-205`.
 
-Work: (a) a central evaluator in `agenkitty-core` mapping tool id/kind +
+Work: (a) a central evaluator in `snout-core` mapping tool id/kind +
 `CapabilitySet` + `PolicyConfigSection` → `PolicyDecision`; (b) per-family
 `ToolSpec` metadata at registration (`register_*_tools`); (c) load
-`AgenkittyConfig` from the project; (d) invoke the evaluator from the
+`SnoutConfig` from the project; (d) invoke the evaluator from the
 `before_tool_call` seam (`supervisor/runtime.rs` ≈L294 — today it only
 injects session/memory `context_token`s) and translate: Deny→`Block`,
 Rewrite→`ReplaceArgs`, Allow→`Proceed`.
 
 **The Ask path.** A host approval interface (trait + CLI TTY prompt in the
-`agenkitty` bin; non-interactive default **fails closed**). Route the two
+`snout` bin; non-interactive default **fails closed**). Route the two
 existing subsystem-local Ask flows through it: MCP's real one
 (`mcp/call.rs` `admit()` ≈L136 + `adapter.rs` `build_ask_prompt` ≈L231) and
 secrets' fail-closed stub (`secrets/runtime.rs` L220–225). This interface is
@@ -125,7 +125,7 @@ large binaries out-of-band by reference; session- or project-scoped. Policy
 defaults (needs M1): session writes **Allow**, project writes **Ask**,
 deletes **Ask**; secret-like artifacts need explicit policy + redaction
 review. Order: metadata + store traits → session store
-(`.agenkitty/sessions`) → project store (`.agenkitty/artifacts`) → verbs +
+(`.snout/sessions`) → project store (`.snout/artifacts`) → verbs +
 policy → `process` output references. Hashing through `pocopine-crypto`
 (never a direct `sha2` dep). The plan's toolsmith linkage is dropped —
 toolsmith is retired.
@@ -149,11 +149,11 @@ All small once M2 lands; each is an existing prose deferral:
 
 ### M4 — Shared secret classifier (F3)
 
-- Source of truth today: `crates/agenkitty/src/tools/memory/common.rs` —
+- Source of truth today: `crates/snout-cli/src/tools/memory/common.rs` —
   `looks_like_secret()` (≈L673) with the deferral note directly above it
   (≈L670): *"A shared classifier across fs/patch/process/artifacts/session/
   memory is a deferred follow-up."*
-- Extract to one shared module (likely `agenkitty-core`); adopt on the paths
+- Extract to one shared module (likely `snout-core`); adopt on the paths
   that persist or return content in fs, patch, process, session, memory,
   artifacts. Content-pattern matching (bearer/PEM/key-assignment shapes),
   conservative by design. Distinct from the secrets tool (known-handle
@@ -163,7 +163,7 @@ All small once M2 lands; each is an existing prose deferral:
 ### M5 — bwrap namespace e2e (F4)
 
 - The deferral is verbatim at
-  `crates/agenkitty/src/tools/process/egress_shim.rs:11-14`: the full
+  `crates/snout-cli/src/tools/process/egress_shim.rs:11-14`: the full
   namespace integration (bwrap `--unshare-net` + bound UDS) must be
   validated on a real Linux+bubblewrap host.
 - Much existing bwrap coverage is argv-construction only
@@ -243,7 +243,7 @@ seam).
 - **fs `openat2`/descriptor-relative hardening** — trigger-gated: only if
   the fs layer must itself become a security boundary (the OS sandbox is the
   boundary today).
-- **agenkitty-as-MCP-server** and **MCP Tasks** — revisit after M1.
+- **snout-as-MCP-server** and **MCP Tasks** — revisit after M1.
 - **Interactive OAuth executor (MCP)** — the shapes + audience validation
   ship; the browser/DCR/refresh executor waits until a remote-server user
   exists. Static secret-handle bearer is the supported path.
@@ -260,7 +260,7 @@ seam).
   layer is how a project widens its set.
 - **Fail closed.** Every Ask without a host approver is a Deny; the M1
   interface formalizes what secrets/MCP already do.
-- **Unsafe stays local.** `agenkitty` allows `unsafe` for sandbox work
+- **Unsafe stays local.** `snout` allows `unsafe` for sandbox work
   (pre_exec rlimits, Landlock/seccomp/cgroups) — each block stays small with
   a `// SAFETY:` note.
 - **Shared primitives.** Hashing/encoding through `pocopine-crypto` /

@@ -103,7 +103,7 @@ impl Fixture {
         };
         fixture.ships.kept_in(root.join("data"));
         fixture.write("a.txt", "one\n")?;
-        fixture.write(".gitignore", ".agenkitty/\n")?;
+        fixture.write(".gitignore", ".snout/\n")?;
         fixture.git(&["add", "-A"]).await?;
         fixture.git(&["commit", "-qm", "init"]).await?;
         fixture.git(&["push", "-q", "origin", "main"]).await?;

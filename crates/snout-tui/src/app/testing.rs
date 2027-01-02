@@ -11,7 +11,7 @@ use ratatui::{
     widgets::{ListItem, Paragraph},
 };
 use serde_json::json;
-use snout_agent::recipes::{RECIPES_FILE, RECIPES_TRUST_REQUEST, Recipes};
+use snout_agent::recipes::{RECIPES_TRUST_REQUEST, Recipes};
 
 use super::followups::PromptDraft;
 use super::picker::{Input, ListRows, Picker};
@@ -21,7 +21,7 @@ use super::{App, Panel, PromptSource};
 use crate::surface;
 use crate::text::safe_text;
 
-const WRITE_RECIPES: &str = "Write .agenkitty/recipes.toml for this repository. Find how its \
+const WRITE_RECIPES: &str = "Write .snout/recipes.toml for this repository. Find how its \
      tests run and which part each command covers, submodules included, and what it checks \
      before it ships. The test tool says how the file reads while it is missing.";
 
@@ -243,7 +243,7 @@ impl App<'_> {
     /// The person closed their editor on the recipes. Ones they saved run
     /// without asking.
     pub(super) async fn recipes_edited(&mut self, before: Option<std::time::SystemTime>) {
-        let path = self.options.workspace.join(RECIPES_FILE);
+        let path = snout_agent::folder::project_file(&self.options.workspace, "recipes.toml");
         self.plans.refresh_recipes(&self.options.workspace);
         let saved = std::fs::metadata(&path)
             .and_then(|file| file.modified())

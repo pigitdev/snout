@@ -6,7 +6,7 @@
 
 ## Summary
 
-A repository says how it tests and ships itself in `.agenkitty/recipes.toml`,
+A repository says how it tests and ships itself in `.snout/recipes.toml`,
 committed like a justfile. People and agents write it; Snout only reads it. The
 agent gets one tool, `test`, which runs the commands that cover what changed.
 `/recipes` shows the file, and `/test` asks for a test run.

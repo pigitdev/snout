@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use snout_agent::config::SnoutConfig;
+use snout_agent::folder::project_file;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectContext {
@@ -11,7 +12,7 @@ pub struct ProjectContext {
     pub snout_instructions: Option<PathBuf>,
 }
 
-/// Load the project's `.agenkitty/config.toml`. An absent file is the
+/// Load the project's `.snout/config.toml`. An absent file is the
 /// defaults (every tool's spec-declared mode rules); anything else that keeps
 /// the file from loading — unreadable, not a file, invalid TOML — is a hard
 /// error. A project that *wrote* policy config must never silently run under
@@ -19,7 +20,7 @@ pub struct ProjectContext {
 /// (`Path::exists()` would swallow `PermissionDenied` and the like as
 /// "absent").
 pub fn load_project_config(root: &Path) -> Result<SnoutConfig> {
-    let path = root.join(".agenkitty").join("config.toml");
+    let path = project_file(root, "config.toml");
     let raw = match fs::read_to_string(&path) {
         Ok(raw) => raw,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
@@ -37,7 +38,7 @@ impl ProjectContext {
         let root = fs::canonicalize(path.as_ref())
             .with_context(|| format!("canonicalize `{}`", path.as_ref().display()))?;
         let agents = root.join("AGENTS.md");
-        let instructions = root.join(".agenkitty").join("instructions.md");
+        let instructions = project_file(&root, "instructions.md");
         Ok(Self {
             root,
             agents_md: agents.exists().then_some(agents),
@@ -86,9 +87,9 @@ mod tests {
     fn policy_overrides_load_from_config_file() {
         use snout_agent::ToolMode;
         let dir = tempfile::tempdir().unwrap();
-        fs::create_dir_all(dir.path().join(".agenkitty")).unwrap();
+        fs::create_dir_all(dir.path().join(".snout")).unwrap();
         fs::write(
-            dir.path().join(".agenkitty").join("config.toml"),
+            dir.path().join(".snout").join("config.toml"),
             "[policy]\nwrite_mode = \"deny\"\n",
         )
         .unwrap();
@@ -100,9 +101,9 @@ mod tests {
     #[test]
     fn invalid_config_file_is_a_hard_error() {
         let dir = tempfile::tempdir().unwrap();
-        fs::create_dir_all(dir.path().join(".agenkitty")).unwrap();
+        fs::create_dir_all(dir.path().join(".snout")).unwrap();
         fs::write(
-            dir.path().join(".agenkitty").join("config.toml"),
+            dir.path().join(".snout").join("config.toml"),
             "[policy]\nwrite_mode = \"yolo\"\n",
         )
         .unwrap();
@@ -116,7 +117,7 @@ mod tests {
         // directory → EISDIR). Only a genuine NotFound may fall back to the
         // defaults; every other failure must surface, never fail open.
         let dir = tempfile::tempdir().unwrap();
-        fs::create_dir_all(dir.path().join(".agenkitty").join("config.toml")).unwrap();
+        fs::create_dir_all(dir.path().join(".snout").join("config.toml")).unwrap();
         let error = load_project_config(dir.path()).unwrap_err();
         assert!(error.to_string().contains("read project config"));
     }
@@ -126,8 +127,8 @@ mod tests {
     fn permission_denied_config_is_a_hard_error() {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
-        fs::create_dir_all(dir.path().join(".agenkitty")).unwrap();
-        let path = dir.path().join(".agenkitty").join("config.toml");
+        fs::create_dir_all(dir.path().join(".snout")).unwrap();
+        let path = dir.path().join(".snout").join("config.toml");
         fs::write(&path, "[policy]\nwrite_mode = \"deny\"\n").unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
         // Root bypasses permission bits; skip there (CI/dev run unprivileged).
@@ -137,5 +138,21 @@ mod tests {
         }
         let error = load_project_config(dir.path()).unwrap_err();
         assert!(error.to_string().contains("read project config"));
+    }
+
+    #[test]
+    fn a_file_only_in_the_folder_of_the_earlier_name_is_still_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let now = root.join(".snout/config.toml");
+        let before = root.join(".agenkitty/config.toml");
+        assert_eq!(project_file(root, "config.toml"), now);
+        fs::create_dir(root.join(".agenkitty")).unwrap();
+        fs::write(&before, "").unwrap();
+        assert_eq!(project_file(root, "config.toml"), before);
+        fs::create_dir(root.join(".snout")).unwrap();
+        assert_eq!(project_file(root, "config.toml"), before);
+        fs::write(&now, "").unwrap();
+        assert_eq!(project_file(root, "config.toml"), now);
     }
 }

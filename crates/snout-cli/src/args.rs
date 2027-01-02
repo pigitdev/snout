@@ -800,7 +800,7 @@ async fn doctor(args: DoctorArgs) -> Result<()> {
     println!("  root: {}", project.root.display());
     println!("  AGENTS.md: {}", yes_no(project.agents_md.is_some()));
     println!(
-        "  .agenkitty/instructions.md: {}",
+        "  .snout/instructions.md: {}",
         yes_no(project.snout_instructions.is_some())
     );
     // Doctor diagnoses; it must not die on the config it is diagnosing.
@@ -1370,7 +1370,7 @@ fn resolve_session_root(project_root: &Path, session_root: Option<&Path>) -> Pat
     match session_root {
         Some(path) if path.is_absolute() => path.to_path_buf(),
         Some(path) => project_root.join(path),
-        None => project_root.join(".agenkitty").join("sessions"),
+        None => snout_agent::folder::project_file(project_root, "sessions"),
     }
 }
 
@@ -1633,7 +1633,7 @@ OTHER=value
         let project = Path::new("/workspace/project");
         assert_eq!(
             resolve_session_root(project, None),
-            project.join(".agenkitty").join("sessions")
+            project.join(".snout").join("sessions")
         );
         assert_eq!(
             resolve_session_root(project, Some(Path::new("state/sessions"))),

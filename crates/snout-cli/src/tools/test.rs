@@ -99,7 +99,7 @@ impl AiTool for TestTool {
     fn descriptor() -> ToolDescriptor {
         ToolDescriptor::new(
             TEST_TOOL,
-            "Run this repository's tests with the commands in .agenkitty/recipes.toml, in the \
+            "Run this repository's tests with the commands in .snout/recipes.toml, in the \
              command sandbox. Prefer it to running tests with the shell. Returns each command's \
              result and output. While the file is missing, call this to learn how it reads \
              before you write one. When a command itself is wrong, fix recipes.toml and say why in \

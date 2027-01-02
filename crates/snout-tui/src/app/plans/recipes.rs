@@ -1,4 +1,4 @@
-//! `/recipes`: `.agenkitty/recipes.toml` in the side pane, as it stands on
+//! `/recipes`: `.snout/recipes.toml` in the side pane, as it stands on
 //! disk (RFC-130, board 18). It is read here and edited in the person's own
 //! editor.
 
@@ -13,7 +13,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::Paragraph,
 };
-use snout_agent::recipes::{RECIPES_FILE, Recipes, parse};
+use snout_agent::recipes::{Recipes, parse};
 
 use super::state::{PaneTab, PlanKeyAction, PlanPane};
 use crate::surface;
@@ -36,7 +36,7 @@ pub(crate) enum RecipesFile {
 
 impl RecipesFile {
     pub(crate) fn load(workspace: &Path) -> Self {
-        let path = workspace.join(RECIPES_FILE);
+        let path = snout_agent::folder::project_file(workspace, "recipes.toml");
         match std::fs::read_to_string(&path) {
             Ok(text) => Self::Text {
                 read: parse(&text)
@@ -149,7 +149,10 @@ impl PlanPane {
             KeyCode::Home => *scroll = 0,
             KeyCode::End => *scroll = usize::MAX,
             KeyCode::Char('e') if !matches!(file, RecipesFile::Missing) => {
-                return PlanKeyAction::EditRecipes(workspace.join(RECIPES_FILE));
+                return PlanKeyAction::EditRecipes(snout_agent::folder::project_file(
+                    workspace,
+                    "recipes.toml",
+                ));
             }
             KeyCode::Enter if matches!(file, RecipesFile::Missing) => {
                 self.focused = false;
@@ -197,7 +200,7 @@ pub(super) fn render_recipes(
     let mut head = vec![Line::default()];
     let mut place = vec![
         Span::raw("  "),
-        Span::styled(".agenkitty/", surface::foreground()),
+        Span::styled(".snout/", surface::foreground()),
         Span::styled(" · in the repo", surface::quiet()),
     ];
     let edited = match file {

@@ -1,4 +1,4 @@
-//! Plan side pane: layout width rules, `.agenkitty/plans/` store, state, and rendering (RFC-122).
+//! Plan side pane: layout width rules, `.snout/plans/` store, state, and rendering (RFC-122).
 
 mod adding;
 mod agent_view;

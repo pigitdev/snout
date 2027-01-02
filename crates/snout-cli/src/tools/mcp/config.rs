@@ -1,7 +1,7 @@
 //! Per-server MCP configuration shapes.
 //!
 //! These types are the in-memory representation a host builds (from
-//! `.agenkitty/mcp.json`'s `mcpServers` shape in Phase 7, or programmatically).
+//! `.snout/mcp.json`'s `mcpServers` shape in Phase 7, or programmatically).
 //! Secret material is referenced by **handle id** — resolved at the transport
 //! edge into per-server env (stdio) or headers (http), never inlined as
 //! plaintext into config, args, trace, or session state (D6).

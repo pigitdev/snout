@@ -1,6 +1,6 @@
 # Native Snout sessions
 
-The `snout` executable runs native Snout sessions through the TUI, headless CLI, or ACP v1 on stdio. All three use the same workspace configuration, tool policy, and durable thread store. The default session root is `.agenkitty/sessions` under the workspace. Set `--session-root` to use a different location.
+The `snout` executable runs native Snout sessions through the TUI, headless CLI, or ACP v1 on stdio. All three use the same workspace configuration, tool policy, and durable thread store. The default session root is `.snout/sessions` under the workspace. Set `--session-root` to use a different location.
 
 Native turns have no model-step limit. A turn can keep using tools until the model replies, you cancel, or the runtime reaches a context limit or encounters an error.
 

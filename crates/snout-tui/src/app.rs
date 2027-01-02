@@ -443,7 +443,8 @@ async fn run_observed(
                     }
                     if let Some(path) = app.pending_edit_file.take() {
                         let workspace = app.options.workspace.clone();
-                        let recipes = path.ends_with(snout_agent::recipes::RECIPES_FILE);
+                        let recipes = path.ends_with(snout_agent::recipes::RECIPES_FILE)
+                            || path.ends_with(snout_agent::recipes::RECIPES_FILE_BEFORE);
                         let before = std::fs::metadata(&path)
                             .and_then(|file| file.modified())
                             .ok();

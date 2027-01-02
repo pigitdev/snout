@@ -104,7 +104,7 @@ pub async fn every_check<B: Bench>(bench: &B) -> Result<()> {
         .context("A fix kept in the line's folder is on the line")?;
     snouts_own_files_never_land(bench)
         .await
-        .context("Files under .agenkitty never land")?;
+        .context("Files under .snout never land")?;
     the_persons_checkout_is_untouched(bench)
         .await
         .context("The person's own checkout is untouched by every call")?;
@@ -523,7 +523,7 @@ async fn snouts_own_files_never_land<B: Bench>(bench: &B) -> Result<()> {
         &subject.answer,
         &line,
         first(1),
-        &[(".agenkitty/notes.md", "notes\n"), ("work.txt", "work\n")],
+        &[(".snout/notes.md", "notes\n"), ("work.txt", "work\n")],
     )
     .await?;
     subject.answer.land(&line, &[first(1)], "One").await?;
@@ -532,7 +532,7 @@ async fn snouts_own_files_never_land<B: Bench>(bench: &B) -> Result<()> {
         "the work didn't land"
     );
     ensure!(
-        read(&place.root, ".agenkitty/notes.md").is_none(),
+        read(&place.root, ".snout/notes.md").is_none(),
         "Snout's own files landed"
     );
     Ok(())

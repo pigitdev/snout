@@ -196,16 +196,8 @@ async fn drafting_refuses_to_write_secret_material() {
     )
     .await;
     assert!(result.is_err(), "secret-bearing plan must be rejected");
-    assert!(
-        !dir.path()
-            .join(".agenkitty/plans/stacked-reviews.md")
-            .exists()
-    );
-    assert!(
-        !dir.path()
-            .join(".agenkitty/plans/stacked-reviews.js")
-            .exists()
-    );
+    assert!(!dir.path().join(".snout/plans/stacked-reviews.md").exists());
+    assert!(!dir.path().join(".snout/plans/stacked-reviews.js").exists());
 }
 
 pub(super) fn runner_with(dir: &std::path::Path, provider: MockProvider) -> FrameworkRunner {
@@ -247,7 +239,7 @@ pub(super) fn request_in(dir: &std::path::Path) -> DraftRequest {
 #[tokio::test]
 async fn a_name_taken_by_a_lone_script_is_not_written_over() {
     let dir = tempfile::tempdir().unwrap();
-    let plans = dir.path().join(".agenkitty/plans");
+    let plans = dir.path().join(".snout/plans");
     std::fs::create_dir_all(&plans).unwrap();
     std::fs::write(plans.join("stacked-reviews.js"), "// mine\n").unwrap();
 
@@ -268,7 +260,7 @@ async fn a_name_taken_by_a_lone_script_is_not_written_over() {
 async fn a_plans_folder_linked_outside_the_workspace_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let outside = tempfile::tempdir().unwrap();
-    std::os::unix::fs::symlink(outside.path(), dir.path().join(".agenkitty")).unwrap();
+    std::os::unix::fs::symlink(outside.path(), dir.path().join(".snout")).unwrap();
 
     let runner = runner_with(
         dir.path(),
@@ -323,7 +315,7 @@ async fn a_draft_that_fails_the_same_way_again_stops() {
         format!("{error:#}").contains("kept failing the same way"),
         "{error:#}"
     );
-    assert!(!dir.path().join(".agenkitty/plans").exists());
+    assert!(!dir.path().join(".snout/plans").exists());
 }
 
 #[tokio::test]

@@ -1,4 +1,4 @@
-//! The run's event log, `.agenkitty/plans/<slug>.log.jsonl`: one line per
+//! The run's event log, `.snout/plans/<slug>.log.jsonl`: one line per
 //! thing that happened, which a restart reads to carry on where the run was.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};

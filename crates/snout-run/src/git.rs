@@ -14,7 +14,9 @@ use anyhow::{Context as _, Result, bail};
 
 /// Files of Snout's own, never part of a plan's commits. A worktree gets a
 /// copy of the project's settings here, which isn't the plan's work.
-const OWN: &str = ":(top,exclude).agenkitty";
+const OWN: &str = ":(top,exclude).snout";
+/// The same, under the folder's earlier name.
+const OWN_BEFORE: &str = ":(top,exclude).agenkitty";
 
 /// Run git in `dir` and return what it printed, trimmed.
 ///
@@ -54,7 +56,8 @@ pub async fn work_base(workspace: &Path) -> Result<(String, bool)> {
     let (root, prefix) = locate(workspace).await?;
     let head = head(&root).await?;
     // Snout's own files, at the top and in the workspace.
-    let own_here = format!(":(top,exclude){}", prefix.join(".agenkitty").display());
+    let [own_here, own_here_before] =
+        [".snout", ".agenkitty"].map(|own| format!(":(top,exclude){}", prefix.join(own).display()));
     let index = git(&root, &["rev-parse", "--git-path", "snout-snapshot-index"]).await?;
     let index = root.join(index);
     let in_index = |args: &[&str]| {
@@ -64,7 +67,11 @@ pub async fn work_base(workspace: &Path) -> Result<(String, bool)> {
     };
     let result = async {
         run(in_index(&["read-tree", &head])).await?;
-        stage(in_index, &[":(top)", OWN, &own_here]).await?;
+        stage(
+            in_index,
+            &[":(top)", OWN, OWN_BEFORE, &own_here, &own_here_before],
+        )
+        .await?;
         let tree = run(in_index(&["write-tree"])).await?;
         if tree == git(&root, &["rev-parse", &format!("{head}^{{tree}}")]).await? {
             return Ok((head.clone(), false));
@@ -125,7 +132,7 @@ pub async fn snapshot(dir: &Path, leave_out: &[PathBuf]) -> Result<String> {
         command.env("GIT_INDEX_FILE", &copy);
         command
     };
-    let mut paths = vec![":(top)".to_owned(), OWN.to_owned()];
+    let mut paths = vec![":(top)".to_owned(), OWN.to_owned(), OWN_BEFORE.to_owned()];
     paths.extend(
         leave_out
             .iter()
@@ -135,7 +142,9 @@ pub async fn snapshot(dir: &Path, leave_out: &[PathBuf]) -> Result<String> {
     stage(in_index, &paths).await?;
     // Own files that are tracked are in the index already.
     let mut own = vec!["rm", "-r", "--cached", "--quiet", "--ignore-unmatch", "--"];
-    let own_paths: Vec<String> = std::iter::once(":(top).agenkitty".to_owned())
+    let own_paths: Vec<String> = [":(top).snout", ":(top).agenkitty"]
+        .map(str::to_owned)
+        .into_iter()
         .chain(
             leave_out
                 .iter()
@@ -176,6 +185,7 @@ pub async fn apply_change(dir: &Path, from: &str, to: &str, leave_out: &[PathBuf
         "--".to_owned(),
         ":(top)".to_owned(),
         OWN.to_owned(),
+        OWN_BEFORE.to_owned(),
     ];
     args.extend(
         leave_out
@@ -292,7 +302,9 @@ pub async fn locate(workspace: &Path) -> Result<(PathBuf, PathBuf)> {
 /// included, from the workspace's own folder. Snout's own files don't count.
 pub async fn uncommitted(workspace: &Path) -> Result<Vec<String>> {
     let mut files = uncommitted_with_own(workspace).await?;
-    files.retain(|file| !Path::new(file).starts_with(".agenkitty"));
+    files.retain(|file| {
+        !Path::new(file).starts_with(".snout") && !Path::new(file).starts_with(".agenkitty")
+    });
     Ok(files)
 }
 
@@ -473,7 +485,7 @@ pub async fn free_worktree(dir: &Path, at: &str) -> Result<()> {
 /// Commit everything changed in the worktree at `dir` but Snout's own files.
 /// Returns the commit, or `None` when nothing changed.
 pub async fn commit_all(dir: &Path, message: &str) -> Result<Option<String>> {
-    stage(|args: &[&str]| command(dir, args), &[".", OWN]).await?;
+    stage(|args: &[&str]| command(dir, args), &[".", OWN, OWN_BEFORE]).await?;
     commit_staged(dir, message).await
 }
 
@@ -619,6 +631,7 @@ pub(crate) async fn changed(dir: &Path, line: &str) -> Result<Vec<PathBuf>> {
             "--",
             ".",
             OWN,
+            OWN_BEFORE,
         ],
     )
     .await?;
@@ -633,6 +646,7 @@ pub(crate) async fn changed(dir: &Path, line: &str) -> Result<Vec<PathBuf>> {
             "--",
             ".",
             OWN,
+            OWN_BEFORE,
         ],
     )
     .await?;

@@ -19,7 +19,7 @@ use crate::tools::default_fs_read_only_tool_ids;
 
 pub(super) const DEFAULT_PLAN_SKILL: &str = "\
 You are the coordinator. Turn one request into a plan that other agents carry out.
-A plan is two files under .agenkitty/plans/:
+A plan is two files under .snout/plans/:
 - <slug>.md: the plan document;
 - <slug>.js: the script.
 
@@ -83,7 +83,7 @@ pub struct DraftRequest {
     pub prompt: String,
 }
 
-/// Output of a completed plan draft, saved under `.agenkitty/plans/`.
+/// Output of a completed plan draft, saved under `.snout/plans/`.
 #[derive(Clone, Debug)]
 pub struct DraftedPlan {
     pub slug: String,
@@ -460,7 +460,7 @@ pub(super) fn list_existing_slugs(workspace: &Path) -> HashSet<String> {
 }
 
 /// The plans folder, made if needed, and only where it stays inside the
-/// workspace: a committed symlink at `.agenkitty` or its `plans` folder is
+/// workspace: a committed symlink at `.snout` or its `plans` folder is
 /// refused rather than followed.
 pub(super) fn plans_dir_inside(workspace: &Path) -> Result<PathBuf> {
     let dir = workspace.join(PLANS_DIR);
