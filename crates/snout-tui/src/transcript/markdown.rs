@@ -148,7 +148,7 @@ struct MarkdownStyles {
 
 impl Default for MarkdownStyles {
     fn default() -> Self {
-        Self::for_theme(highlight::current_theme())
+        Self::for_theme(highlight::current_theme().as_deref())
     }
 }
 
@@ -1101,7 +1101,7 @@ impl<'a> Writer<'a> {
             .flat_map(|spillover| spillover.lines)
             .collect();
         let header_style = highlight::foreground_style_for_scopes(
-            highlight::current_theme(),
+            highlight::current_theme().as_deref(),
             &["entity.name.type", "support.type", "variable"],
         )
         .unwrap_or(self.styles.strong)

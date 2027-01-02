@@ -11,6 +11,7 @@ Run `snout` from a terminal to choose TUI, MCP, ACP, or command help. Use ↑/�
 ```sh
 snout tui --provider gemini --allow-model gemini-3.8-flash
 snout tui --thread-id THREAD_ID
+snout tui "Explain this workspace"
 ```
 
 Open `/accounts` to see configured model IDs and where Snout found each key. To add another account, such as a second key for one provider or an OpenAI-compatible server, choose **+ Add account** at the top of the list or press `a`. Select a model with Enter or press `k` to enter a masked key held until Snout exits. Use the provider's environment variable or `--env-file` for credentials reused across launches. The account you choose in `/accounts` becomes the default: Snout saves it in `default-account.json` in its config directory and starts with it next time, while it still has a key. `--provider`, `--model`, `--allow-model`, `--account`, and `--thread-id` override that choice. Without a default, a new interactive session uses the first configured account in this order: OpenAI, Anthropic, Gemini, OpenRouter, Qwen, then Mock. `snout tui --thread-id` selects the saved provider. Switching providers within `/accounts` opens a new thread.
@@ -53,7 +54,7 @@ The welcome screen offers recent workspace sessions. Press Enter to resume the h
 
 `/status` shows the active workspace, model, permissions, and usage. Use `/statusline` to toggle or reorder footer fields, or enter an ordered list such as `/statusline model permissions usage`. Snout saves the selection for the next launch. `/pwd` shows the workspace path.
 
-Use `/theme` to preview Auto, Dark, Light, Solarized Dark, or Solarized Light. Enter saves the selection across workspaces and restarts. Esc restores the saved theme. You can also select a theme directly with `/theme solarized-dark`. Auto follows the terminal background when it is reported in `COLORFGBG`. Themes style the status line, effort, usage, and secondary details independently. Set `NO_COLOR=1` for monochrome output.
+Use `/theme` to preview Auto, Dark, Light, Solarized Dark, or Solarized Light. Enter saves the selection across workspaces and restarts. Esc restores the saved theme. You can also select a theme directly with `/theme solarized-dark`. Auto draws in the terminal's own colors: it asks the terminal for its foreground, its background and its ANSI colors as it starts and each time it gains the focus. A terminal that does not answer gets Dark or Light, by `COLORFGBG`. `SNOUT_THEME` names the theme of one start, over the saved one; PiGit sets it to `auto`, so Snout takes the theme of PiGit. Themes style the status line, effort, usage, and secondary details independently. Set `NO_COLOR=1` for monochrome output.
 
 `/copy` copies the latest response or one of its code blocks. Ctrl+O copies the latest response directly. `/export PATH` saves the conversation as Markdown to a new file in the workspace, including conversation text shortened or hidden in the visible transcript. Type `@` followed by part of a path to search workspace files. Choose a result with ↑/↓ and Tab or Enter. `/mention PATH` accepts a path directly, and `/mention --clear` removes pending file mentions. `/compact` summarizes older context for supported models and keeps the original conversation available in the transcript.
 

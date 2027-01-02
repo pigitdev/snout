@@ -22,6 +22,7 @@ use crossterm::{
 use ratatui::layout::Rect;
 use ratatui::{Frame, Terminal, backend::CrosstermBackend};
 
+pub(crate) mod colors;
 pub(crate) mod links;
 
 pub(crate) struct Screen {

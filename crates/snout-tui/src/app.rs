@@ -19,6 +19,7 @@ use crate::bindings::Action;
 use crate::composer::{Composer, paste_burst::PasteBurst};
 use crate::machines::{LocalMachine, Machine, MachineChecker, MachineStore, SshHostOption};
 use crate::terminal::Screen;
+use crate::terminal::colors::{Answers, Taken};
 use crate::text::safe_text;
 use crate::theme::Theme;
 use crate::transcript::{Transcript, pager::PagerView, viewport::Viewport};
@@ -84,6 +85,8 @@ pub(crate) mod workflows;
 pub struct Options {
     pub workspace: PathBuf,
     pub thread: Option<String>,
+    /// The message the session starts with, sent as soon as it is open.
+    pub prompt: Option<String>,
     pub accounts: Vec<Account>,
     pub initial_account: usize,
     /// Where Snout saves keys when this computer has no system keyring, such
@@ -338,6 +341,7 @@ async fn run_observed(
     app.record_command = appearance.command_history.record;
     app.notify_when_unfocused = appearance.notify_when_unfocused;
     app.clipboard = crate::clipboard::Clipboard::start(appearance.remote_clipboard);
+    let mut early = app.first_colors(&mut input).await?;
     screen.draw_linked(|frame, links| view::draw(frame, &mut app, links))?;
 
     if app.options.accounts[app.active].access == AccountAccess::MissingKey {
@@ -348,6 +352,16 @@ async fn run_observed(
         app.open(app.active, thread.as_deref(), None).await;
     }
 
+    while let Some(event) = early.pop_front() {
+        if app.event(event).await? {
+            return Ok(());
+        }
+    }
+    if let Some(prompt) = app.options.prompt.take()
+        && app.submit(prompt).await?
+    {
+        return Ok(());
+    }
     let mut model_notice_tick = tokio::time::interval(Duration::from_secs(2));
     model_notice_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
@@ -388,6 +402,7 @@ async fn run_observed(
             event = input.next() => match event.transpose()? {
                 Some(Event::Key(key)) if key.kind == KeyEventKind::Press
                     && Action::Editor.matches(key)
+                    && !app.answers.reading()
                     && !app.in_terminal()
                     && matches!(app.panel, Panel::Compose) && app.permissions.is_empty() => {
                     app.composer.finish_paste();
@@ -407,6 +422,7 @@ async fn run_observed(
                 #[cfg(unix)]
                 Some(Event::Key(key)) if key.kind == KeyEventKind::Press
                     && Action::Suspend.matches(key)
+                    && !app.answers.reading()
                     && !app.in_terminal() => {
                     drop(input);
                     let suspended = screen.with_cooked_terminal(|| {
@@ -419,7 +435,7 @@ async fn run_observed(
                     }
                 },
                 Some(event) => {
-                    if app.event(event).await? {
+                    if app.event_or_answer(event).await? {
                         break;
                     }
                     app.plan_upkeep().await;
@@ -764,6 +780,7 @@ struct App<'a> {
     models: ModelPreferences<'a>,
     status_line: workflows::StatusLinePreferences<'a>,
     theme: Theme,
+    answers: Answers,
     save_theme: Option<&'a dyn Fn(Theme) -> Result<()>>,
     save_side_pane_share: Option<&'a dyn Fn(f64) -> Result<()>>,
     record_prompt: Option<&'a PromptHistoryStore<'a>>,
@@ -921,6 +938,7 @@ impl<'a> App<'a> {
             models,
             status_line: workflows::StatusLinePreferences::default(),
             theme: Theme::default(),
+            answers: Answers::default(),
             save_theme: None,
             save_side_pane_share: None,
             record_prompt: None,
@@ -1187,8 +1205,58 @@ impl<'a> App<'a> {
 
     fn displayed_theme(&self) -> Theme {
         match self.panel {
-            Panel::Theme(ref panel) => panel.preview(),
-            _ => self.theme,
+            Panel::Theme(ref panel) => self.drawn(panel.preview()),
+            _ => self.drawn(self.theme),
+        }
+    }
+
+    /// Ask for the terminal's colors before the first frame, and wait a moment
+    /// for them, so Auto does not open in others. What was pressed meanwhile
+    /// is given back.
+    async fn first_colors(&mut self, input: &mut EventStream) -> Result<VecDeque<Event>> {
+        const MOMENT: Duration = Duration::from_millis(150);
+        let mut early = VecDeque::new();
+        if self.theme != Theme::Auto {
+            return Ok(early);
+        }
+        self.answers.ask()?;
+        let _ = tokio::time::timeout(MOMENT, async {
+            while let Some(Ok(event)) = input.next().await {
+                match self.answers.take(event) {
+                    Taken::Theirs(events) => early.extend(events),
+                    Taken::Answer => {}
+                    Taken::Complete => break,
+                }
+            }
+        })
+        .await;
+        Ok(early)
+    }
+
+    /// Handle an event, unless it is part of the terminal's answer. The
+    /// terminal is asked again as it gains the focus, since its theme may have
+    /// changed meanwhile, and as Auto is chosen.
+    async fn event_or_answer(&mut self, event: Event) -> Result<bool> {
+        let was_auto = self.displayed_theme().is_auto();
+        let regained = event == Event::FocusGained;
+        if let Taken::Theirs(events) = self.answers.take(event) {
+            for event in events {
+                if self.event(event).await? {
+                    return Ok(true);
+                }
+            }
+        }
+        if self.displayed_theme().is_auto() && (regained || !was_auto) {
+            self.answers.ask()?;
+        }
+        Ok(false)
+    }
+
+    /// Auto draws in the terminal's own colors once it gave them.
+    fn drawn(&self, theme: Theme) -> Theme {
+        match (theme, self.answers.colors()) {
+            (Theme::Auto, Some(colors)) => Theme::Terminal(colors),
+            _ => theme,
         }
     }
 
@@ -1351,7 +1419,7 @@ impl<'a> App<'a> {
         }
         if self
             .plans
-            .agent_answered(frame, &self.options.workspace, self.theme)
+            .agent_answered(frame, &self.options.workspace, self.drawn(self.theme))
         {
             return;
         }
@@ -2038,10 +2106,7 @@ impl<'a> App<'a> {
                 self.panel = Panel::Theme(Themes::at(selected));
             }
             BuiltIn::Theme => {
-                if let Some(theme) = Theme::ALL
-                    .into_iter()
-                    .find(|theme| theme.name().eq_ignore_ascii_case(args))
-                {
+                if let Some(theme) = Theme::named(args) {
                     self.apply_theme(theme);
                 } else {
                     self.show_notice(Notice::error(
@@ -2275,6 +2340,7 @@ mod tests {
                 ssh_hosts: Vec::new(),
                 check_machine: None,
                 machines_problem: None,
+                prompt: None,
                 refresh_local_machine: None,
             },
             &|_, _| unreachable!(),

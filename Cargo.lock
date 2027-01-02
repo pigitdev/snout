@@ -3796,7 +3796,7 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[package]]
 name = "snout"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -3824,7 +3824,7 @@ dependencies = [
 
 [[package]]
 name = "snout-agent"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "globset",
  "serde",
@@ -3835,7 +3835,7 @@ dependencies = [
 
 [[package]]
 name = "snout-anthropic"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "axum",
  "futures",
@@ -3854,7 +3854,7 @@ dependencies = [
 
 [[package]]
 name = "snout-cli"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "chrono",
@@ -3907,7 +3907,7 @@ dependencies = [
 
 [[package]]
 name = "snout-core"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -3915,7 +3915,7 @@ dependencies = [
 
 [[package]]
 name = "snout-macros"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3925,7 +3925,7 @@ dependencies = [
 
 [[package]]
 name = "snout-oai"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "axum",
  "futures",
@@ -3944,7 +3944,7 @@ dependencies = [
 
 [[package]]
 name = "snout-primitives"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "base64 0.23.1",
  "hex",
@@ -3955,7 +3955,7 @@ dependencies = [
 
 [[package]]
 name = "snout-qwen"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "futures",
  "reqwest",
@@ -3969,7 +3969,7 @@ dependencies = [
 
 [[package]]
 name = "snout-run"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "futures",
@@ -3986,7 +3986,7 @@ dependencies = [
 
 [[package]]
 name = "snout-skills"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -3998,7 +3998,7 @@ dependencies = [
 
 [[package]]
 name = "snout-tui"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "arboard",

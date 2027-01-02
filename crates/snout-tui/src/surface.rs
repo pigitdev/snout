@@ -184,7 +184,7 @@ pub(crate) fn terminal_colors() -> (Rgb, Rgb) {
 }
 
 pub(crate) fn screen_style() -> Style {
-    if !color_enabled() || theme::active() == Theme::Auto {
+    if !color_enabled() || theme::active().is_auto() {
         return Style::default();
     }
     let (foreground, background) = terminal_colors();
@@ -199,7 +199,8 @@ pub(crate) fn ink(light: Color, dark: Color) -> Style {
     }
 }
 
-/// The selected row: an amber tint, with the text kept in the foreground.
+/// The selected row: a tint or a step of gray, with the text kept in the
+/// foreground.
 pub(crate) fn selected() -> Style {
     if !color_enabled() {
         return Style::new().add_modifier(Modifier::REVERSED | Modifier::BOLD);
@@ -207,7 +208,7 @@ pub(crate) fn selected() -> Style {
     let palette = palette();
     Style::new()
         .fg(rgb(palette.foreground))
-        .bg(rgb(palette.accent_background))
+        .bg(rgb(palette.selected))
         .add_modifier(Modifier::BOLD)
 }
 
@@ -246,9 +247,9 @@ pub(crate) fn raised() -> Style {
     background(palette().raised)
 }
 
-/// Something needs the user: amber, bold.
+/// Something needs the user: bold, in amber or the terminal's yellow.
 pub(crate) fn warning() -> Style {
-    accent()
+    palette_ink(palette().warning).add_modifier(Modifier::BOLD)
 }
 
 pub(crate) fn diff_line(line: &str) -> Style {

@@ -19,6 +19,10 @@ pub(crate) struct Palette {
     pub muted: Rgb,
     pub accent: Rgb,
     pub accent_background: Rgb,
+    /// Something that waits on the user.
+    pub warning: Rgb,
+    /// The ground of the selected row.
+    pub selected: Rgb,
     pub ok: Rgb,
     pub ok_background: Rgb,
     pub fault: Rgb,
@@ -66,6 +70,57 @@ struct Base {
     syntax: Syntax,
 }
 
+/// The colors a terminal says it draws with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TerminalColors {
+    pub(crate) foreground: Rgb,
+    pub(crate) background: Rgb,
+    pub(crate) red: Rgb,
+    pub(crate) green: Rgb,
+    pub(crate) yellow: Rgb,
+    pub(crate) blue: Rgb,
+    pub(crate) magenta: Rgb,
+    pub(crate) cyan: Rgb,
+    /// Bright black.
+    pub(crate) gray: Rgb,
+}
+
+impl TerminalColors {
+    fn light(&self) -> bool {
+        luminance(self.background) > luminance(self.foreground)
+    }
+
+    /// Blue is the terminal's own accent, yellow what waits, and a selected row
+    /// a step of gray, as the program around the terminal draws them.
+    fn palette(&self) -> Palette {
+        let palette = Base {
+            background: self.background,
+            foreground: self.foreground,
+            muted: self.gray,
+            accent: self.blue,
+            ok: self.green,
+            fault: self.red,
+            beam: self.cyan,
+            syntax: Syntax {
+                keyword: self.magenta,
+                function: self.blue,
+                kind: self.cyan,
+                string: self.green,
+                number: self.yellow,
+                punctuation: self.gray,
+                comment: self.gray,
+            },
+        }
+        .palette();
+        let grounds = [palette.background, palette.raised];
+        Palette {
+            warning: readable(self.yellow, self.foreground, &grounds),
+            selected: palette.line,
+            ..palette
+        }
+    }
+}
+
 const READABLE: f64 = 4.5;
 
 impl Base {
@@ -83,6 +138,8 @@ impl Base {
             muted: read(self.muted),
             accent: read(self.accent),
             accent_background: tint(self.accent),
+            warning: read(self.accent),
+            selected: tint(self.accent),
             ok: read(self.ok),
             ok_background: tint(self.ok),
             fault: read(self.fault),
@@ -134,7 +191,7 @@ const fn hex(value: u32) -> Rgb {
     ((value >> 16) as u8, (value >> 8) as u8, value as u8)
 }
 
-/// The terminal's appearance. Auto follows the terminal background.
+/// The terminal's appearance. Auto takes the terminal's own colors.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Theme {
@@ -154,6 +211,9 @@ pub enum Theme {
     Kanagawa,
     SolarizedDark,
     SolarizedLight,
+    /// Auto, once the terminal gave its colors. Never chosen or saved.
+    #[serde(skip)]
+    Terminal(TerminalColors),
 }
 
 impl Theme {
@@ -173,9 +233,16 @@ impl Theme {
         Self::SolarizedLight,
     ];
 
+    /// The theme `/theme` knows by `name`.
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|theme| theme.name().eq_ignore_ascii_case(name))
+    }
+
     pub(crate) fn name(self) -> &'static str {
         match self {
-            Self::Auto => "auto",
+            Self::Auto | Self::Terminal(_) => "auto",
             Self::Instrument => "instrument",
             Self::Light => "light",
             Self::CatppuccinMocha => "catppuccin-mocha",
@@ -193,7 +260,7 @@ impl Theme {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Auto => "Auto (terminal colors)",
+            Self::Auto | Self::Terminal(_) => "Auto (terminal colors)",
             Self::Instrument => "Instrument",
             Self::Light => "Light",
             Self::CatppuccinMocha => "Catppuccin Mocha",
@@ -209,6 +276,11 @@ impl Theme {
         }
     }
 
+    /// Whether it follows the terminal, with or without its colors yet.
+    pub(crate) fn is_auto(self) -> bool {
+        matches!(self, Self::Auto | Self::Terminal(_))
+    }
+
     pub(crate) fn resolved(self, terminal_light: bool) -> Self {
         match self {
             Self::Auto if terminal_light => Self::Light,
@@ -218,22 +290,24 @@ impl Theme {
     }
 
     pub(crate) fn light(self) -> bool {
-        matches!(
-            self,
-            Self::Light | Self::SolarizedLight | Self::CatppuccinLatte
-        )
+        match self {
+            Self::Terminal(colors) => colors.light(),
+            Self::Light | Self::SolarizedLight | Self::CatppuccinLatte => true,
+            _ => false,
+        }
     }
 
     pub(crate) fn palette(self) -> Palette {
         match self {
             Self::Instrument | Self::Auto => INSTRUMENT,
+            Self::Terminal(colors) => colors.palette(),
             theme => theme.base().palette(),
         }
     }
 
     fn base(self) -> Base {
         match self {
-            Self::Instrument | Self::Auto => Base {
+            Self::Instrument | Self::Auto | Self::Terminal(_) => Base {
                 background: INSTRUMENT.background,
                 foreground: INSTRUMENT.foreground,
                 muted: INSTRUMENT.muted,
@@ -452,6 +526,8 @@ const INSTRUMENT: Palette = Palette {
     muted: hex(0x8F8C86),
     accent: hex(0xF5A524),
     accent_background: hex(0x3A2A0E),
+    warning: hex(0xF5A524),
+    selected: hex(0x3A2A0E),
     ok: hex(0x5CCB8A),
     ok_background: hex(0x183424),
     fault: hex(0xF2685C),
@@ -514,6 +590,41 @@ mod tests {
                 }
             }
         }
+    }
+
+    const TERMINAL: TerminalColors = TerminalColors {
+        foreground: hex(0xE6EDF3),
+        background: hex(0x0F1117),
+        red: hex(0xF85149),
+        green: hex(0x3FB950),
+        yellow: hex(0xE3B341),
+        blue: hex(0x79A8FF),
+        magenta: hex(0xBC8CFF),
+        cyan: hex(0x56D4DD),
+        gray: hex(0x8B949E),
+    };
+
+    #[test]
+    fn the_terminals_colors_make_a_theme_of_their_own() {
+        let theme = Theme::Terminal(TERMINAL);
+        let palette = theme.palette();
+        assert!(!theme.light());
+        assert_eq!(palette.background, TERMINAL.background);
+        assert_eq!(palette.foreground, TERMINAL.foreground);
+        assert_eq!(palette.accent, TERMINAL.blue);
+        assert_eq!(palette.warning, TERMINAL.yellow);
+        assert_eq!(palette.selected, palette.line);
+        let light = TerminalColors {
+            foreground: TERMINAL.background,
+            background: hex(0xFFFFFF),
+            ..TERMINAL
+        };
+        assert!(Theme::Terminal(light).light());
+        let palette = Theme::Terminal(light).palette();
+        for color in [palette.accent, palette.warning, palette.muted, palette.beam] {
+            assert!(contrast(color, palette.background) >= READABLE);
+        }
+        assert!(serde_json::to_string(&theme).is_err());
     }
 
     #[test]

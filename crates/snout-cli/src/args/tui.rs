@@ -15,6 +15,7 @@ use snout_tui::{Account, AccountAccess};
 use tokio::io::{BufReader, duplex, split};
 use tokio::task::JoinSet;
 
+use super::names;
 use super::{
     ProviderArg, ProviderEnvFile, ProviderOptions, SessionOptions, accounts_file, auth,
     canonical_workspace, model_catalogue, preferences,
@@ -44,6 +45,9 @@ pub(super) struct TuiArgs {
     /// Start with this account from /accounts, by name.
     #[arg(long, value_name = "NAME")]
     account: Option<String>,
+    /// A message to start with. Put it after `--` when it begins with a dash.
+    #[arg(value_name = "PROMPT")]
+    prompt: Option<String>,
     #[command(flatten)]
     options: SessionOptions,
 }
@@ -52,7 +56,10 @@ pub(super) async fn run(args: TuiArgs) -> Result<()> {
     let workspace = canonical_workspace(&args.path)?;
     let config_root = preferences::config_directory();
     let theme_file = config_root.as_ref().map(|root| root.join("theme.json"));
-    let theme = preferences::load_theme(theme_file.as_deref());
+    // the program around the terminal may ask for its own colors
+    let theme = names::variable("THEME")
+        .and_then(|name| snout_tui::Theme::named(name.to_str()?))
+        .unwrap_or_else(|| preferences::load_theme(theme_file.as_deref()));
     let save_theme = |theme: snout_tui::Theme| {
         if let Some(path) = &theme_file {
             preferences::save(path, &serde_json::to_vec(&theme)?)?;
@@ -257,6 +264,7 @@ pub(super) async fn run(args: TuiArgs) -> Result<()> {
         snout_tui::Options {
             workspace,
             thread: args.thread_id,
+            prompt: args.prompt.filter(|prompt| !prompt.trim().is_empty()),
             accounts,
             initial_account,
             key_file: match auth::KeyPlace::here() {

@@ -518,6 +518,22 @@ mod tests {
     }
 
     #[test]
+    fn a_terminal_takes_the_message_it_starts_with() {
+        use crate::args::{Cli, Command};
+        use clap::Parser;
+        for (words, prompt) in [
+            (vec!["snout", "tui"], None),
+            (vec!["snout", "tui", "Fix the build"], Some("Fix the build")),
+            (vec!["snout", "tui", "--", "--help me"], Some("--help me")),
+        ] {
+            let Some(Command::Tui(args)) = Cli::try_parse_from(words).unwrap().command else {
+                panic!("expected the TUI command");
+            };
+            assert_eq!(args.prompt.as_deref(), prompt);
+        }
+    }
+
+    #[test]
     fn a_run_finds_its_account_by_id_or_by_name_in_any_case() {
         let qwen = saved(
             "qwen",

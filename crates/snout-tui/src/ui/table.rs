@@ -29,7 +29,7 @@ pub(crate) fn choice(spans: Vec<Span<'static>>, selected: bool, width: u16) -> L
 /// The background of a selected row, keeping each span's own color.
 fn row_tint() -> Style {
     if surface::color_enabled() {
-        Style::new().bg(surface::rgb(surface::palette().accent_background))
+        Style::new().bg(surface::rgb(surface::palette().selected))
     } else {
         Style::new().add_modifier(ratatui::style::Modifier::REVERSED)
     }

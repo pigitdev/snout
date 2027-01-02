@@ -626,7 +626,7 @@ fn render_list(
 
 pub(super) fn selected_background(selected: bool) -> Style {
     if selected && surface::color_enabled() {
-        Style::new().bg(surface::rgb(surface::palette().accent_background))
+        Style::new().bg(surface::rgb(surface::palette().selected))
     } else if selected {
         Style::new().add_modifier(Modifier::REVERSED)
     } else {

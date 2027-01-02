@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Adapted from Codex's render/highlight.rs for Snout's built-in terminal themes.
 
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use ratatui::{
     style::{Color, Modifier, Style},
@@ -48,7 +48,7 @@ fn highlighted(source: &str, language: &str) -> Option<Vec<Line<'static>>> {
         "diff" | "patch" => syntaxes.find_syntax_by_token("Diff"),
         language => syntaxes.find_syntax_by_token(language),
     }?;
-    let mut highlighter = HighlightLines::new(syntax, theme);
+    let mut highlighter = HighlightLines::new(syntax, &theme);
 
     LinesWithEndings::from(source)
         .map(|line| {
@@ -81,19 +81,30 @@ fn highlighted(source: &str, language: &str) -> Option<Vec<Line<'static>>> {
         .collect()
 }
 
-pub(crate) fn current_theme() -> Option<&'static Theme> {
-    static THEMES: OnceLock<Vec<(crate::theme::Theme, Theme)>> = OnceLock::new();
+pub(crate) fn current_theme() -> Option<Arc<Theme>> {
+    static THEMES: OnceLock<Vec<(crate::theme::Theme, Arc<Theme>)>> = OnceLock::new();
+    // a terminal's own colors change, so only the last are kept
+    static TERMINAL: Mutex<Option<(crate::theme::Theme, Arc<Theme>)>> = Mutex::new(None);
     let themes = THEMES.get_or_init(|| {
         crate::theme::Theme::ALL
             .into_iter()
-            .map(|theme| (theme, syntax_theme(&theme.palette())))
+            .map(|theme| (theme, Arc::new(syntax_theme(&theme.palette()))))
             .collect()
     });
     let active = surface::resolved_theme();
+    if matches!(active, crate::theme::Theme::Terminal(_)) {
+        let mut kept = TERMINAL.lock().unwrap_or_else(|held| held.into_inner());
+        if let Some((_, theme)) = kept.as_ref().filter(|(theme, _)| *theme == active) {
+            return Some(theme.clone());
+        }
+        let theme = Arc::new(syntax_theme(&active.palette()));
+        *kept = Some((active, theme.clone()));
+        return Some(theme);
+    }
     themes
         .iter()
         .find(|(theme, _)| *theme == active)
-        .map(|(_, theme)| theme)
+        .map(|(_, theme)| theme.clone())
 }
 
 /// Build the syntax theme from the palette so code always matches the terminal.

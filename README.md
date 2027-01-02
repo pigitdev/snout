@@ -91,7 +91,7 @@ The ast-grep rules in `lints/rules/` catch mistakes that Clippy can't see in thi
 The [release workflow](.github/workflows/release.yml) builds static Linux binaries for x86_64 and arm64, and macOS binaries for Apple Silicon and Intel. To release:
 
 1. Set `version` under `[workspace.package]` in `Cargo.toml`, and commit.
-2. Tag that commit with the same version, then push the tag: `git tag v0.2.1 && git push origin v0.2.1`.
+2. Tag that commit with the same version, then push the tag: `git tag v0.2.2 && git push origin v0.2.2`.
 3. The workflow runs the CI checks, builds each archive, and attaches the archives, `SHA256SUMS` and build attestations to a draft release. Review the draft and publish it.
 
 A tag with a hyphen, such as `v0.3.0-rc.1`, makes a prerelease. To build the archives without releasing, run the workflow from the Actions tab. `just package` builds the archive for one target locally.

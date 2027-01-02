@@ -136,6 +136,7 @@ pub(crate) fn app_in(workspace: &Path) -> App<'static> {
             ssh_hosts: Vec::new(),
             check_machine: None,
             machines_problem: None,
+            prompt: None,
             refresh_local_machine: None,
         },
         &|_, _| unreachable!(),
